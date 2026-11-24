@@ -113,6 +113,7 @@ export function useSettingsConfig() {
       {
         key: 'uniqueOpened',
         label: t('setting.basics.list.accordion'),
+        description: t('setting.basics.tips.accordion'),
         type: 'switch' as const,
         handler: 'uniqueOpened',
         headerBarKey: null // 不依赖headerBar配置
@@ -172,6 +173,14 @@ export function useSettingsConfig() {
         label: t('setting.basics.list.watermark'),
         type: 'switch' as const,
         handler: 'watermark',
+        headerBarKey: null // 不依赖headerBar配置
+      },
+      {
+        key: 'mobileTableCardMode',
+        label: t('setting.basics.list.mobileTableCardMode'),
+        description: t('setting.basics.tips.mobileTableCardMode'),
+        type: 'switch' as const,
+        handler: 'mobileTableCardMode',
         headerBarKey: null // 不依赖headerBar配置
       },
       {

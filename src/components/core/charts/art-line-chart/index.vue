@@ -12,7 +12,7 @@
 <script setup lang="ts">
   import { graphic, type EChartsOption } from '@/plugins/echarts'
   import { getCssVar, hexToRgba } from '@/utils/ui'
-  import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
+  import { useChartOps, useChartColors, useChartComponent } from '@/hooks/core/useChart'
   import type { LineChartProps, LineDataItem } from '@/types/component/chart'
 
   defineOptions({ name: 'ArtLineChart' })
@@ -22,7 +22,6 @@
     height: useChartOps().chartHeight,
     loading: false,
     isEmpty: false,
-    colors: () => useChartOps().colors,
 
     // 数据配置
     data: () => [0, 0, 0, 0, 0, 0, 0],
@@ -44,6 +43,7 @@
     showLegend: false,
     legendPosition: 'bottom'
   })
+  const chartColors = useChartColors(props)
 
   // 动画状态管理
   const isAnimating = ref(false)
@@ -104,13 +104,10 @@
     return [...(props.data as number[])]
   }
 
-  // 获取颜色配置（优化：缓存主题色）
-  const primaryColor = computed(() => getCssVar('--el-color-primary'))
-
   const getColor = (customColor?: string, index?: number): string => {
     if (customColor) return customColor
-    if (index !== undefined) return props.colors![index % props.colors!.length]
-    return primaryColor.value
+    if (index !== undefined) return chartColors.value[index % chartColors.value.length]
+    return getCssVar('--el-color-primary')
   }
 
   // 生成区域样式
@@ -139,7 +136,7 @@
   const generateSingleAreaStyle = () => {
     if (!props.showAreaColor) return undefined
 
-    const color = getColor(props.colors[0])
+    const color = getColor(chartColors.value[0])
     return {
       color: new graphic.LinearGradient(0, 0, 0, 1, [
         {
@@ -226,7 +223,7 @@
     if (isMultipleData.value) {
       const multiData = animatedData.value as LineDataItem[]
       options.series = multiData.map((item, index) => {
-        const itemColor = getColor(props.colors[index], index)
+        const itemColor = getColor(chartColors.value[index], index)
         const areaStyle = generateAreaStyle(item, itemColor)
 
         return createSeriesItem({
@@ -242,7 +239,7 @@
     } else {
       // 单数据情况
       const singleData = animatedData.value as number[]
-      const computedColor = getColor(props.colors[0])
+      const computedColor = getColor(chartColors.value[0])
       const areaStyle = generateSingleAreaStyle()
 
       options.series = [

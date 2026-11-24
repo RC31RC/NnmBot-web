@@ -11,9 +11,13 @@
   >
     <div class="flex-cb px-3.5 mt-3.5">
       <span class="text-base font-medium text-g-800">{{ $t('notice.title') }}</span>
-      <span class="text-xs text-g-800 px-1.5 py-1 c-p select-none rounded hover:bg-g-200">
-        {{ $t('notice.btnRead') }}
-      </span>
+      <button
+        type="button"
+        class="text-xs text-g-800 px-1.5 py-1 c-p select-none rounded hover:bg-g-200"
+        @click="clearCurrentTab"
+      >
+        {{ $t('notice.clear') }}
+      </button>
     </div>
 
     <ul class="box-border flex items-end w-full h-12.5 px-3.5 border-b-d">
@@ -43,9 +47,50 @@
             >
               <ArtSvgIcon class="text-lg !bg-transparent" :icon="getNoticeStyle(item.type).icon" />
             </div>
-            <div class="w-[calc(100%-45px)] ml-3.5">
-              <h4 class="text-sm font-normal leading-5.5 text-g-900">{{ item.title }}</h4>
-              <p class="mt-1.5 text-xs text-g-500">{{ item.time }}</p>
+            <div class="min-w-0 flex-1 ml-3.5">
+              <h4 class="text-xs font-normal leading-5 text-g-900 break-words">
+                {{ item.title }}
+              </h4>
+              <p v-if="item.content" class="mt-1.5 text-xs text-g-600 break-words">{{
+                item.content
+              }}</p>
+              <p class="mt-1 text-xs text-g-500">{{ item.time }}</p>
+            </div>
+            <div class="ml-1 shrink-0 flex flex-col items-center">
+              <ElTooltip
+                v-if="canReview(item) && canReviewPermission()"
+                content="审核"
+                placement="top"
+              >
+                <button
+                  type="button"
+                  class="size-7 rounded flex-cc text-primary hover:bg-primary/10"
+                  aria-label="审核"
+                  @click.stop="reviewTask(item)"
+                >
+                  <ArtSvgIcon icon="ri:file-search-line" class="text-base" />
+                </button>
+              </ElTooltip>
+              <ElTooltip v-if="canDiscard(item)" content="丢弃预览" placement="top">
+                <button
+                  type="button"
+                  class="size-7 rounded flex-cc text-danger hover:bg-danger/10"
+                  aria-label="丢弃预览"
+                  @click.stop="discardTask(item)"
+                >
+                  <ArtSvgIcon icon="ri:delete-bin-line" class="text-base" />
+                </button>
+              </ElTooltip>
+              <ElTooltip :content="$t('notice.delete')" placement="top">
+                <button
+                  type="button"
+                  class="size-7 rounded flex-cc text-g-500 hover:bg-g-300 hover:text-g-900"
+                  :aria-label="$t('notice.delete')"
+                  @click.stop="removeNotice(item)"
+                >
+                  <ArtSvgIcon icon="ri:close-line" class="text-base" />
+                </button>
+              </ElTooltip>
             </div>
           </li>
         </ul>
@@ -100,23 +145,57 @@
 
     <div class="h-25"></div>
   </div>
+  <ElDialog v-model="historyVisible" title="历史通知" width="min(900px, 95vw)">
+    <ElTable :data="historyRecords" v-loading="historyLoading" row-key="id">
+      <ElTableColumn label="标题" min-width="200" show-overflow-tooltip>
+        <template #default="{ row }">{{
+          row.taskType ? taskName(row.taskType) : row.title
+        }}</template>
+      </ElTableColumn>
+      <ElTableColumn prop="content" label="内容" min-width="260" show-overflow-tooltip />
+      <ElTableColumn label="时间" width="190">
+        <template #default="{ row }">{{ formatTaskTime(row.createdAt) }}</template>
+      </ElTableColumn>
+      <ElTableColumn label="到期时间" width="190">
+        <template #default="{ row }">{{ formatTaskTime(row.expiresAt) }}</template>
+      </ElTableColumn>
+    </ElTable>
+    <ElPagination
+      :current-page="historyCurrent"
+      :page-size="20"
+      :total="historyTotal"
+      layout="prev, pager, next, total"
+      class="mt-4"
+      @current-change="loadHistory"
+    />
+  </ElDialog>
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, watch, type Ref, type ComputedRef } from 'vue'
+  import { computed, onMounted, onUnmounted, ref, watch, type Ref, type ComputedRef } from 'vue'
   import { useI18n } from 'vue-i18n'
-
-  // 导入头像图片
-  import avatar1 from '@/assets/images/avatar/avatar1.webp'
-  import avatar2 from '@/assets/images/avatar/avatar2.webp'
-  import avatar3 from '@/assets/images/avatar/avatar3.webp'
-  import avatar4 from '@/assets/images/avatar/avatar4.webp'
-  import avatar5 from '@/assets/images/avatar/avatar5.webp'
-  import avatar6 from '@/assets/images/avatar/avatar6.webp'
+  import { useRouter } from 'vue-router'
+  import { mittBus, type AdminTaskNotificationEvent } from '@/utils/sys'
+  import { useAuth } from '@/hooks/core/useAuth'
+  import { fetchDiscardWarframeDataset, fetchWarframePendingDatasetPreviews } from '@/api/warframe'
+  import {
+    fetchAdminNotices,
+    fetchAdminNoticeHistory,
+    dismissAdminNotice,
+    dismissAllAdminNotices
+  } from '@/api/admin-notice'
+  import type { AdminNotice } from '@/api/admin-notice'
+  import { ElMessage, ElMessageBox } from 'element-plus'
 
   defineOptions({ name: 'ArtNotification' })
 
   interface NoticeItem {
+    /** 服务端的个人通知主键；进行删除时使用。 */
+    id?: string
+    content?: string
+    /** 管理端任务标识 */
+    taskId?: string
+    task?: AdminTaskNotificationEvent
     /** 标题 */
     title: string
     /** 时间 */
@@ -158,6 +237,8 @@
   type NoticeType = 'email' | 'message' | 'collection' | 'user' | 'notice'
 
   const { t } = useI18n()
+  const router = useRouter()
+  const { hasAuth } = useAuth()
 
   const props = defineProps<{
     value: boolean
@@ -170,75 +251,31 @@
   const show = ref(false)
   const visible = ref(false)
   const barActiveIndex = ref(0)
+  const historyVisible = ref(false)
+  const historyLoading = ref(false)
+  const historyCurrent = ref(1)
+  const historyTotal = ref(0)
+  const historyRecords = ref<AdminNotice[]>([])
+  const loadHistory = async (page: number) => {
+    historyLoading.value = true
+    try {
+      const result = await fetchAdminNoticeHistory(page)
+      historyRecords.value = result.records
+      historyCurrent.value = result.current
+      historyTotal.value = result.total
+    } catch (error) {
+      ElMessage.error(error instanceof Error ? error.message : '读取历史通知失败')
+    } finally {
+      historyLoading.value = false
+    }
+  }
 
   const useNotificationData = () => {
     // 通知数据
-    const noticeList = ref<NoticeItem[]>([
-      {
-        title: '新增国际化',
-        time: '2024-6-13 0:10',
-        type: 'notice'
-      },
-      {
-        title: '冷月呆呆给你发了一条消息',
-        time: '2024-4-21 8:05',
-        type: 'message'
-      },
-      {
-        title: '小肥猪关注了你',
-        time: '2020-3-17 21:12',
-        type: 'collection'
-      },
-      {
-        title: '新增使用文档',
-        time: '2024-02-14 0:20',
-        type: 'notice'
-      },
-      {
-        title: '小肥猪给你发了一封邮件',
-        time: '2024-1-20 0:15',
-        type: 'email'
-      },
-      {
-        title: '菜单mock本地真实数据',
-        time: '2024-1-17 22:06',
-        type: 'notice'
-      }
-    ])
+    const noticeList = ref<NoticeItem[]>([])
 
     // 消息数据
-    const msgList = ref<MessageItem[]>([
-      {
-        title: '池不胖 关注了你',
-        time: '2021-2-26 23:50',
-        avatar: avatar1
-      },
-      {
-        title: '唐不苦 关注了你',
-        time: '2021-2-21 8:05',
-        avatar: avatar2
-      },
-      {
-        title: '中小鱼 关注了你',
-        time: '2020-1-17 21:12',
-        avatar: avatar3
-      },
-      {
-        title: '何小荷 关注了你',
-        time: '2021-01-14 0:20',
-        avatar: avatar4
-      },
-      {
-        title: '誶誶淰 关注了你',
-        time: '2020-12-20 0:15',
-        avatar: avatar5
-      },
-      {
-        title: '冷月呆呆 关注了你',
-        time: '2020-12-17 22:06',
-        avatar: avatar6
-      }
-    ])
+    const msgList = ref<MessageItem[]>([])
 
     // 待办数据
     const pendingList = ref<PendingItem[]>([])
@@ -375,8 +412,8 @@
   // 业务逻辑处理
   const useBusinessLogic = () => {
     const handleNoticeAll = () => {
-      // 处理查看全部通知
-      console.log('查看全部通知')
+      historyVisible.value = true
+      void loadHistory(1)
     }
 
     const handleMsgAll = () => {
@@ -408,11 +445,231 @@
     { handleNoticeAll, handleMsgAll, handlePendingAll }
   )
 
+  const taskSequences = new Map<string, number>()
+  const handledPreviews = new Set<string>()
+  const validPreviewIds = ref(new Set<string>())
+  const taskTypeLabels: Record<string, string> = {
+    WARFRAME_OFFICIAL_REFRESH: 'Warframe 官方数据刷新',
+    WARFRAME_WORLD_STATE_REFRESH: 'Warframe 世界状态刷新',
+    BOT_GROUP_DISCOVERY: '机器人群组发现'
+  }
+
+  const formatTaskTime = (value: string) => {
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false })
+  }
+
+  const taskName = (taskType: string) => {
+    if (taskType.startsWith('WARFRAME_OFFICIAL_APPLY:')) return 'Warframe 官方 JSON 采纳入库'
+    if (taskType.startsWith('WARFRAME_OFFICIAL_REFRESH_ALL:')) return 'Warframe 官方数据全量刷新'
+    if (taskType.startsWith('WARFRAME_OFFICIAL_REFRESH:')) return 'Warframe 官方数据单文件刷新'
+    const memberRefreshPrefix = 'BOT_GROUP_MEMBER_REFRESH:'
+    if (taskType.startsWith(memberRefreshPrefix)) {
+      return `群组 ${taskType.slice(memberRefreshPrefix.length)} 成员刷新`
+    }
+    return taskTypeLabels[taskType] || taskType
+  }
+
+  const taskTitle = (event: AdminTaskNotificationEvent) => {
+    const name = taskName(event.taskType)
+    if (event.status === 'FAILED') {
+      const code = event.errorCode ? ` [${event.errorCode}]` : ''
+      const type = event.errorType === 'BUSINESS' ? '业务异常' : '系统异常'
+      return `${name}失败 [${type}]${code}: ${event.error || event.message}`
+    }
+    if (event.status === 'COMPLETED') return `${name}完成: ${event.message}`
+    if (event.status === 'CANCELLED') return `${name}已取消`
+    if (event.status === 'QUEUED') return `${name}已排队`
+    const percent = event.total > 0 ? ` (${event.percent}%)` : ''
+    return `${name}${percent}: ${event.message}`
+  }
+
+  const storedNotice = (notice: AdminNotice): NoticeItem => {
+    const task: AdminTaskNotificationEvent | undefined =
+      notice.taskId && notice.taskType && notice.taskStatus
+        ? {
+            taskId: notice.taskId,
+            taskType: notice.taskType,
+            status: notice.taskStatus,
+            stage: notice.taskStatus,
+            message: notice.content,
+            current: 1,
+            total: 1,
+            percent: 100,
+            result: notice.previewId
+              ? {
+                  id: notice.previewId,
+                  dataset: notice.previewDataset,
+                  expiresAt: notice.expiresAt,
+                  status: 'PENDING'
+                }
+              : undefined,
+            sequence: 1,
+            updatedAt: notice.createdAt
+          }
+        : undefined
+    return {
+      id: notice.id,
+      taskId: notice.taskId,
+      task,
+      title: task ? taskTitle(task) : notice.title,
+      content: task ? undefined : notice.content,
+      time: formatTaskTime(notice.createdAt),
+      type: notice.taskStatus === 'FAILED' ? 'email' : 'notice'
+    }
+  }
+
+  const reloadNotices = async () => {
+    if (!hasAuth('system:notification:view')) return
+    try {
+      const [noticesResult, officialResult] = await Promise.allSettled([
+        fetchAdminNotices(),
+        hasAuth('warframe:game:view') ? fetchWarframePendingDatasetPreviews() : Promise.resolve([])
+      ])
+      if (noticesResult.status !== 'fulfilled') throw noticesResult.reason
+      const notices = noticesResult.value
+      const official = officialResult.status === 'fulfilled' ? officialResult.value : []
+      validPreviewIds.value = new Set(official.map((item) => item.id))
+      const stored = notices.map(storedNotice)
+      // 查询补偿覆盖终态；仅保留尚未结束、还未持久化的实时任务状态。
+      const inFlight = noticeList.value.filter(
+        (item) =>
+          item.taskId &&
+          (!item.task || item.task.status === 'QUEUED' || item.task.status === 'RUNNING') &&
+          !stored.some((saved) => saved.taskId === item.taskId)
+      )
+      noticeList.value = [...inFlight, ...stored].slice(0, 100)
+    } catch (error) {
+      console.error('恢复管理通知失败', error)
+    }
+  }
+
+  const handleAdminTaskEvent = (event: AdminTaskNotificationEvent) => {
+    const previousSequence = taskSequences.get(event.taskId) || 0
+    if (event.sequence <= previousSequence) return
+    taskSequences.set(event.taskId, event.sequence)
+
+    const notice: NoticeItem = {
+      taskId: event.taskId,
+      task: event,
+      title: taskTitle(event),
+      time: formatTaskTime(event.updatedAt),
+      type: event.status === 'FAILED' ? 'email' : 'notice'
+    }
+    const index = noticeList.value.findIndex((item) => item.taskId === event.taskId)
+    if (index >= 0) noticeList.value.splice(index, 1)
+    noticeList.value.unshift(notice)
+    if (noticeList.value.length > 100) noticeList.value.length = 100
+    if (event.status === 'COMPLETED' || event.status === 'FAILED' || event.status === 'CANCELLED') {
+      void reloadNotices()
+    }
+  }
+
+  const canReview = (notice: NoticeItem) => {
+    const task = notice.task
+    const result = task?.result
+    return (
+      task?.status === 'COMPLETED' &&
+      result != null &&
+      typeof result === 'object' &&
+      'id' in result &&
+      !handledPreviews.has(String(result.id)) &&
+      validPreviewIds.value.has(String(result.id)) &&
+      'expiresAt' in result &&
+      Date.parse(String(result.expiresAt)) > Date.now() &&
+      task.taskType.startsWith('WARFRAME_OFFICIAL_REFRESH') &&
+      'status' in result &&
+      result.status === 'PENDING'
+    )
+  }
+  const canReviewPermission = () => hasAuth('warframe:game:view')
+  const canDiscard = (notice: NoticeItem) => canReview(notice) && hasAuth('warframe:game:refresh')
+  const reviewTask = async (notice: NoticeItem) => {
+    if (!canReview(notice) || !notice.taskId) return
+    try {
+      const preview = notice.task?.result as { id?: string } | undefined
+      await router.push({
+        path: '/warframe/data',
+        query: { previewId: preview?.id, reviewAt: String(Date.now()) }
+      })
+    } finally {
+      emit('update:value', false)
+    }
+  }
+
+  const discardTask = async (notice: NoticeItem) => {
+    if (!canDiscard(notice)) return
+    const preview = notice.task?.result as { id?: string } | undefined
+    if (!preview?.id) return
+    try {
+      await ElMessageBox.confirm(
+        '丢弃后将删除该预览及其冻结差异，不能再审核采纳。',
+        '丢弃待审核预览',
+        { type: 'warning' }
+      )
+      await fetchDiscardWarframeDataset(preview.id)
+      mittBus.emit('officialPreviewHandled', preview.id)
+      await removeNotice(notice)
+      ElMessage.success('待审核预览已丢弃')
+    } catch (error) {
+      if (error === 'cancel' || error === 'close') return
+      ElMessage.error(error instanceof Error ? error.message : '丢弃数据预览失败')
+    }
+  }
+
+  const removeNotice = async (notice: NoticeItem) => {
+    try {
+      if (notice.id) await dismissAdminNotice(notice.id)
+      noticeList.value = noticeList.value.filter((item) => item !== notice)
+      if (notice.taskId) taskSequences.delete(notice.taskId)
+    } catch (error) {
+      ElMessage.error(error instanceof Error ? error.message : '删除通知失败')
+    }
+  }
+
+  const clearCurrentTab = () => {
+    if (barActiveIndex.value === 0) {
+      void dismissAllAdminNotices()
+        .then(() => {
+          noticeList.value.forEach((item) => {
+            if (item.taskId) taskSequences.delete(item.taskId)
+          })
+          noticeList.value = []
+        })
+        .catch((error: unknown) =>
+          ElMessage.error(error instanceof Error ? error.message : '清空通知失败')
+        )
+      return
+    }
+    if (barActiveIndex.value === 1) {
+      msgList.value = []
+      return
+    }
+    pendingList.value = []
+  }
+
+  const markPreviewHandled = (id: string) => handledPreviews.add(id)
+  let noticePoller: ReturnType<typeof setInterval> | undefined
+  onMounted(() => {
+    mittBus.on('adminTaskEvent', handleAdminTaskEvent)
+    mittBus.on('officialPreviewHandled', markPreviewHandled)
+    void reloadNotices()
+    noticePoller = setInterval(() => {
+      void reloadNotices()
+    }, 30000)
+  })
+  onUnmounted(() => {
+    mittBus.off('adminTaskEvent', handleAdminTaskEvent)
+    mittBus.off('officialPreviewHandled', markPreviewHandled)
+    if (noticePoller) clearInterval(noticePoller)
+  })
+
   // 监听属性变化
   watch(
     () => props.value,
     (newValue) => {
       showNotice(newValue)
+      if (newValue) void reloadNotices()
     }
   )
 </script>

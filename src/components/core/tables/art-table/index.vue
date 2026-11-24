@@ -3,25 +3,109 @@
 <!-- 扩展功能：分页组件、渲染自定义列、loading、表格全局边框、斑马纹、表格尺寸、表头背景配置 -->
 <!-- 获取 ref：默认暴露了 elTableRef 外部通过 ref.value.elTableRef 可以调用 el-table 方法 -->
 <template>
-  <div class="art-table" :class="{ 'is-empty': isEmpty }" :style="containerHeight">
-    <ElTable ref="elTableRef" v-loading="!!loading" v-bind="mergedTableProps">
+  <div
+    ref="tableRootRef"
+    class="art-table"
+    :class="{
+      'is-empty': isEmpty,
+      'is-borderless': !border,
+      'is-resizable': props.resizableColumns,
+      'is-mobile-card-mode': useMobileCardMode
+    }"
+    @mousedown="handleTableMouseDown"
+  >
+    <div v-if="useMobileCardMode" ref="mobileCardListRef" class="art-mobile-table-cards">
+      <div v-if="loading" class="art-mobile-table-loading">
+        <ElSkeleton :rows="4" animated />
+      </div>
+      <ElEmpty v-else-if="isEmpty" :description="emptyText" :image-size="100" />
+      <div v-else class="art-mobile-table-card-list">
+        <ArtRecordCard
+          v-for="(row, rowIndex) in props.data"
+          :key="getMobileRowKey(row, rowIndex)"
+          class="art-mobile-table-card"
+        >
+          <div
+            v-for="col in mobileCardColumns"
+            :key="getColumnKey(col)"
+            class="art-mobile-table-card__field"
+          >
+            <span class="art-mobile-table-card__label">
+              {{ col.label || col.prop || '-' }}
+            </span>
+            <span class="art-mobile-table-card__value">
+              <template v-if="col.useSlot && col.prop && hasMobileSlot(col)">
+                <slot
+                  :name="col.slotName || col.prop"
+                  v-bind="getMobileSlotScope(col, row, rowIndex)"
+                />
+              </template>
+              <template v-else>
+                <component :is="getMobileCellNode(col, row, rowIndex)" />
+              </template>
+            </span>
+          </div>
+        </ArtRecordCard>
+      </div>
+    </div>
+
+    <div
+      v-else-if="loading && loadingMode === 'skeleton'"
+      class="art-table-skeleton"
+      :style="{ '--art-table-skeleton-columns': skeletonColumnCount }"
+    >
+      <div class="art-table-skeleton__row art-table-skeleton__header">
+        <ElSkeletonItem
+          v-for="columnIndex in skeletonColumnCount"
+          :key="`header-${columnIndex}`"
+          variant="text"
+        />
+      </div>
+      <div v-for="rowIndex in 6" :key="`row-${rowIndex}`" class="art-table-skeleton__row">
+        <ElSkeletonItem
+          v-for="columnIndex in skeletonColumnCount"
+          :key="`${rowIndex}-${columnIndex}`"
+          variant="text"
+        />
+      </div>
+    </div>
+
+    <ElTable
+      v-else
+      ref="elTableRef"
+      v-loading="loadingMode === 'spinner' && !!loading"
+      v-bind="mergedTableProps"
+      :allow-drag-last-column="props.resizableColumns && border"
+      @header-dragend="handleHeaderDragEnd"
+    >
       <template v-for="col in columns" :key="col.prop || col.type">
         <!-- 渲染全局序号列 -->
-        <ElTableColumn v-if="col.type === 'globalIndex'" v-bind="{ ...col }">
+        <ElTableColumn
+          v-if="col.type === 'globalIndex'"
+          v-bind="{ ...cleanColumnProps(col), resizable: true }"
+        >
           <template #default="{ $index }">
             <span>{{ getGlobalIndex($index) }}</span>
           </template>
         </ElTableColumn>
 
         <!-- 渲染展开行 -->
-        <ElTableColumn v-else-if="col.type === 'expand'" v-bind="cleanColumnProps(col)">
-          <template #default="{ row }">
-            <component :is="col.formatter ? col.formatter(row) : null" />
+        <ElTableColumn
+          v-else-if="col.type === 'expand'"
+          v-bind="{ ...cleanColumnProps(col), resizable: true }"
+        >
+          <template #default="slotScope">
+            <slot
+              v-if="col.useSlot && col.slotName && slots[col.slotName]"
+              :name="col.slotName"
+              v-bind="slotScope"
+            />
+            <component :is="col.formatter ? col.formatter(slotScope.row) : null" v-else />
           </template>
         </ElTableColumn>
 
         <!-- 渲染普通列 -->
-        <ElTableColumn v-else v-bind="cleanColumnProps(col)">
+        <ElTableColumn v-else v-bind="{ ...cleanColumnProps(col), resizable: true }">
           <template v-if="col.useHeaderSlot && col.prop" #header="headerScope">
             <slot
               :name="col.headerSlotName || `${col.prop}-header`"
@@ -72,23 +156,54 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, computed, nextTick, watchEffect, getCurrentInstance, useAttrs } from 'vue'
+  import ArtRecordCard from '@/components/core/cards/art-record-card/index.vue'
+  import {
+    ref,
+    computed,
+    nextTick,
+    watchEffect,
+    getCurrentInstance,
+    useAttrs,
+    onUnmounted,
+    h,
+    Fragment,
+    isVNode,
+    useSlots
+  } from 'vue'
   import type { ElTable, TableProps } from 'element-plus'
   import { storeToRefs } from 'pinia'
   import { ColumnOption } from '@/types'
   import { useTableStore } from '@/store/modules/table'
+  import { useSettingStore } from '@/store/modules/setting'
   import { useCommon } from '@/hooks/core/useCommon'
-  import { useTableHeight } from '@/hooks/core/useTableHeight'
-  import { useResizeObserver, useWindowSize } from '@vueuse/core'
+  import { useWindowSize } from '@vueuse/core'
 
   defineOptions({ name: 'ArtTable' })
 
   const { width } = useWindowSize()
+  const tableRootRef = ref<HTMLElement>()
+  const inFullHeightLayout = ref(false)
   const elTableRef = ref<InstanceType<typeof ElTable> | null>(null)
   const paginationRef = ref<HTMLElement>()
   const tableHeaderRef = ref<HTMLElement>()
   const tableStore = useTableStore()
+  const settingStore = useSettingStore()
   const { isBorder, isZebra, tableSize, isFullScreen, isHeaderBackground } = storeToRefs(tableStore)
+  const { mobileTableCardMode } = storeToRefs(settingStore)
+  const columnWidths = ref<Record<string, number>>({})
+  const mobileCardListRef = ref<HTMLElement>()
+  const slots = useSlots()
+
+  interface ColumnDragState {
+    key: string
+    column: ColumnOption
+    cellIndex: number
+    startX: number
+    startWidth: number
+    oldWidth: number
+  }
+
+  const columnDragState = ref<ColumnDragState | null>(null)
 
   /** 分页配置接口 */
   interface PaginationConfig {
@@ -134,6 +249,12 @@
     emptyText?: string
     /** 是否开启 ArtTableHeader，解决表格高度自适应问题 */
     showTableHeader?: boolean
+    /** 是否允许通过表头调整列宽 */
+    resizableColumns?: boolean
+    /** 是否在移动端使用卡片模式，未传入时使用全局基础配置 */
+    mobileCard?: boolean
+    /** 表格主体加载样式 */
+    loadingMode?: 'spinner' | 'skeleton'
   }
 
   const props = withDefaults(defineProps<ArtTableProps>(), {
@@ -143,9 +264,11 @@
     stripe: undefined,
     border: undefined,
     size: undefined,
-    emptyHeight: '100%',
+    emptyHeight: '320px',
     emptyText: '暂无数据',
-    showTableHeader: true
+    showTableHeader: true,
+    resizableColumns: true,
+    loadingMode: 'spinner'
   })
   const instance = getCurrentInstance()
   const attrs = useAttrs()
@@ -165,6 +288,12 @@
       return LAYOUT.DESKTOP
     }
   })
+
+  /** 移动端卡片模式只改变展示方式，不改变数据和分页行为。 */
+  const useMobileCardMode = computed(
+    () => width.value > 0 && width.value <= 768 && (props.mobileCard ?? mobileTableCardMode.value)
+  )
+  const loadingMode = computed(() => props.loadingMode)
 
   // 默认分页常量
   const DEFAULT_PAGINATION_OPTIONS: PaginationOptions = {
@@ -191,53 +320,25 @@
   const size = computed(() => props.size ?? tableSize.value)
   // 数据是否为空
   const isEmpty = computed(() => props.data?.length === 0)
+  const isColumnVisible = (col: ColumnOption): boolean => {
+    if (col.visible !== undefined) return col.visible
+    return col.checked ?? true
+  }
+  const mobileCardColumns = computed(() =>
+    props.columns.filter((col) => {
+      if (!isColumnVisible(col) || col.type === 'selection' || col.type === 'expand') return false
+      return Boolean(col.prop || col.type === 'index' || col.type === 'globalIndex')
+    })
+  )
+  const skeletonColumnCount = computed(() => Math.max(4, props.columns.length || 6))
 
-  const paginationHeight = ref(0)
-  const tableHeaderHeight = ref(0)
-
-  // 使用 useResizeObserver 监听分页器高度变化
-  useResizeObserver(paginationRef, (entries) => {
-    const entry = entries[0]
-    if (entry) {
-      // 使用 requestAnimationFrame 避免 ResizeObserver loop 警告
-      requestAnimationFrame(() => {
-        paginationHeight.value = entry.contentRect.height
-      })
-    }
-  })
-
-  // 使用 useResizeObserver 监听表格头部高度变化
-  useResizeObserver(tableHeaderRef, (entries) => {
-    const entry = entries[0]
-    if (entry) {
-      // 使用 requestAnimationFrame 避免 ResizeObserver loop 警告
-      requestAnimationFrame(() => {
-        tableHeaderHeight.value = entry.contentRect.height
-      })
-    }
-  })
-
-  // 分页器与表格之间的间距常量（计算属性，响应 showTableHeader 变化）
-  const PAGINATION_SPACING = computed(() => (props.showTableHeader ? 6 : 15))
-
-  // 使用表格高度计算 Hook
-  const { containerHeight } = useTableHeight({
-    showTableHeader: computed(() => props.showTableHeader),
-    paginationHeight,
-    tableHeaderHeight,
-    paginationSpacing: PAGINATION_SPACING
-  })
-
-  // 表格高度逻辑
+  // 仅在有高度边界的页面将 Element Plus 表格约束到可滚动容器，避免未约束页面循环增高。
   const height = computed(() => {
-    // 全屏模式下占满全屏
     if (isFullScreen.value) return '100%'
-    // 空数据且非加载状态时固定高度
-    if (isEmpty.value && !props.loading) return props.emptyHeight
-    // 使用传入的高度
     if (props.height) return props.height
-    // 默认占满容器高度
-    return '100%'
+    if (isEmpty.value && !props.loading) return props.emptyHeight
+    // 移动端的 .art-full-height 为 auto，高度不再有边界，避免再次形成百分比循环。
+    return inFullHeightLayout.value && width.value > 640 ? '100%' : undefined
   })
 
   // 表头背景颜色样式
@@ -255,19 +356,25 @@
     return propName in rawProps || kebabName in rawProps
   }
 
-  const mergedTableProps = computed(() => ({
-    ...attrs,
-    ...props,
-    height: height.value,
-    stripe: stripe.value,
-    border: border.value,
-    size: size.value,
-    headerCellStyle: headerCellStyle.value,
-    // Element Plus 默认值为 true，未显式传入时不应被 ArtTable 覆盖成 false。
-    selectOnIndeterminate: hasExplicitTableProp('selectOnIndeterminate')
-      ? props.selectOnIndeterminate
-      : undefined
-  }))
+  const mergedTableProps = computed(() => {
+    const tableProps = Object.fromEntries(
+      Object.entries(props).filter(([key]) => !['mobileCard', 'loadingMode'].includes(key))
+    )
+
+    return {
+      ...attrs,
+      ...tableProps,
+      height: height.value,
+      stripe: stripe.value,
+      border: border.value,
+      size: size.value,
+      headerCellStyle: headerCellStyle.value,
+      // Element Plus 默认值为 true，未显式传入时不应被 ArtTable 覆盖成 false。
+      selectOnIndeterminate: hasExplicitTableProp('selectOnIndeterminate')
+        ? props.selectOnIndeterminate
+        : undefined
+    }
+  })
 
   // 是否显示分页器
   const showPagination = computed(() => props.pagination && !isEmpty.value)
@@ -278,15 +385,264 @@
     return slotScope.$index === undefined || slotScope.$index >= 0
   }
 
+  const hasMobileSlot = (col: ColumnOption) => {
+    const slotName = col.slotName || col.prop
+    return Boolean(slotName && slots[slotName])
+  }
+
+  const getMobileRowKey = (row: Record<string, any>, index: number) => {
+    if (typeof props.rowKey === 'function') {
+      return props.rowKey(row) ?? index
+    }
+
+    if (typeof props.rowKey === 'string' && row[props.rowKey] !== undefined) {
+      return row[props.rowKey]
+    }
+
+    return row.id ?? index
+  }
+
+  const getMobileSlotScope = (col: ColumnOption, row: Record<string, any>, rowIndex: number) => ({
+    row,
+    $index: rowIndex,
+    prop: col.prop,
+    value: col.prop ? row[col.prop] : undefined
+  })
+
+  const getMobileCellValue = (
+    col: ColumnOption,
+    row: Record<string, any>,
+    rowIndex: number
+  ): unknown => {
+    if (col.type === 'index' || col.type === 'globalIndex') {
+      return col.type === 'globalIndex' ? getGlobalIndex(rowIndex) : rowIndex + 1
+    }
+
+    return col.formatter ? col.formatter(row) : col.prop ? row[col.prop] : ''
+  }
+
+  const getMobileCellNode = (col: ColumnOption, row: Record<string, any>, rowIndex: number) => {
+    const value = getMobileCellValue(col, row, rowIndex)
+    if (isVNode(value)) return value
+    if (Array.isArray(value)) return h(Fragment, null, value)
+
+    const text =
+      value === null || value === undefined || value === ''
+        ? '-'
+        : typeof value === 'object'
+          ? JSON.stringify(value)
+          : String(value)
+
+    return h('span', null, text)
+  }
+
   // 清理列属性，移除插槽相关的自定义属性，确保它们不会被 ElTableColumn 错误解释
+  const getColumnKey = (col: ColumnOption): string => String(col.prop || col.type || '')
+
+  const getColumnClassName = (col: ColumnOption): string => {
+    const encodedKey = Array.from(getColumnKey(col))
+      .map((char) => char.codePointAt(0)?.toString(16) || '')
+      .join('-')
+    return `art-table-column-${encodedKey}`
+  }
+
+  const getColumnByHeaderCell = (cell: HTMLTableCellElement): ColumnOption | undefined => {
+    const className = Array.from(cell.classList).find((item) =>
+      item.startsWith('art-table-column-')
+    )
+    if (className) {
+      return props.columns.find((col) => getColumnClassName(col) === className)
+    }
+
+    return props.columns[cell.cellIndex]
+  }
+
+  const getColumnMinWidth = (col: ColumnOption): number => {
+    const minWidth = Number.parseInt(String(col.minWidth || 80), 10)
+    return Number.isFinite(minWidth) ? minWidth : 80
+  }
+
   const cleanColumnProps = (col: ColumnOption) => {
     const columnProps = { ...col }
+    const configuredWidth = columnWidths.value[getColumnKey(col)]
+
+    if (configuredWidth !== undefined) {
+      columnProps.width = configuredWidth
+    }
+
+    columnProps.className = [columnProps.className, getColumnClassName(col)]
+      .filter(Boolean)
+      .join(' ')
     // 删除自定义的插槽控制属性
     delete columnProps.useHeaderSlot
     delete columnProps.headerSlotName
     delete columnProps.useSlot
     delete columnProps.slotName
     return columnProps
+  }
+
+  /**
+   * 公共列宽拖拽处理。
+   * 有边框时使用 Element Plus 原生拖拽；无边框时使用自定义热区。
+   * 这样两套布局逻辑不会同时修改同一列的宽度。
+   */
+  const handleTableMouseDown = (event: MouseEvent) => {
+    if (border.value || !props.resizableColumns || event.button !== 0) return
+
+    const target = event.target as HTMLElement | null
+    const cell = target?.closest('th') as HTMLTableCellElement | null
+    if (!cell || !tableRootRef.value?.contains(cell)) return
+    // 展开行可能嵌套 ArtTable，内部表格的拖拽不能被外层表格重复处理。
+    if (cell.closest('.art-table') !== tableRootRef.value) return
+
+    const rect = cell.getBoundingClientRect()
+    if (rect.right - event.clientX > 8) return
+
+    // columns 未通过配置传入时，ArtTable 仍支持模板插槽写法。
+    // 此时使用表头下标作为临时键，并直接同步 DOM 列宽。
+    const column =
+      getColumnByHeaderCell(cell) ||
+      ({
+        prop: `__dom_column_${cell.cellIndex}`,
+        minWidth: 80
+      } as ColumnOption)
+
+    columnDragState.value = {
+      key: getColumnKey(column),
+      column,
+      cellIndex: cell.cellIndex,
+      startX: event.clientX,
+      startWidth: rect.width,
+      oldWidth: rect.width
+    }
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    document.addEventListener('mousemove', handleColumnMouseMove)
+    document.addEventListener('mouseup', handleColumnMouseUp)
+    event.preventDefault()
+  }
+
+  const handleColumnMouseMove = (event: MouseEvent) => {
+    const state = columnDragState.value
+    if (!state) return
+
+    const nextWidth = Math.max(
+      getColumnMinWidth(state.column),
+      Math.round(state.startWidth + event.clientX - state.startX)
+    )
+    columnWidths.value = { ...columnWidths.value, [state.key]: nextWidth }
+    applyDomColumnWidth(state.column, state.cellIndex, nextWidth)
+  }
+
+  const handleColumnMouseUp = (event: MouseEvent) => {
+    const state = columnDragState.value
+    if (state) {
+      const newWidth = columnWidths.value[state.key] || state.oldWidth
+      emit('header-dragend', newWidth, state.oldWidth, state.column, event)
+
+      // 让 Element Plus 重新计算滚动区域和固定列位置，避免拖拽后出现空白区域。
+      nextTick(() => {
+        elTableRef.value?.doLayout()
+        requestAnimationFrame(syncTableWidth)
+      })
+    }
+    cleanupColumnDrag()
+  }
+
+  const cleanupColumnDrag = () => {
+    document.removeEventListener('mousemove', handleColumnMouseMove)
+    document.removeEventListener('mouseup', handleColumnMouseUp)
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+    columnDragState.value = null
+  }
+
+  const isOwnedTableElement = (element: Element) => {
+    const tableRoot = tableRootRef.value
+    return Boolean(tableRoot && element.closest('.art-table') === tableRoot)
+  }
+
+  const applyDomColumnWidth = (column: ColumnOption, cellIndex: number, width: number) => {
+    const tableRoot = tableRootRef.value
+    if (!tableRoot) return
+
+    const columnClass = `.${getColumnClassName(column)}`
+    const tableSelectors = [
+      '.el-table__header-wrapper table',
+      '.el-table__body-wrapper table',
+      '.el-table__fixed-header-wrapper table',
+      '.el-table__fixed-body-wrapper table'
+    ]
+
+    tableSelectors.forEach((selector) => {
+      Array.from(tableRoot.querySelectorAll<HTMLTableElement>(selector))
+        .filter(isOwnedTableElement)
+        .forEach((table) => {
+          const cells = Array.from(
+            table.querySelectorAll<HTMLTableCellElement>('tr > th, tr > td')
+          ).filter((element) => !element.classList.contains('el-table__fixed-right-patch'))
+          const matchingCells = cells.filter(
+            (element) =>
+              element.matches(columnClass) ||
+              (column.prop?.startsWith('__dom_column_') && element.cellIndex === cellIndex)
+          )
+          const localCellIndex = matchingCells[0]?.cellIndex
+
+          if (localCellIndex === undefined) return
+
+          const col = table.querySelectorAll<HTMLTableColElement>('colgroup > col')[localCellIndex]
+          if (col) {
+            col.setAttribute('width', String(width))
+            col.style.width = `${width}px`
+          }
+
+          cells
+            .filter((element) => element.cellIndex === localCellIndex)
+            .forEach((element) => {
+              element.style.width = `${width}px`
+              element.style.minWidth = `${width}px`
+            })
+        })
+    })
+
+    syncTableWidth()
+  }
+
+  /**
+   * 表头、表体分别由 Element Plus 管理独立 table。
+   * 拖拽时同步它们的总宽度，避免列宽变大后右侧留下错误的可视空白。
+   */
+  const syncTableWidth = () => {
+    const tableRoot = tableRootRef.value
+    if (!tableRoot) return
+
+    const headerTable = tableRoot.querySelector<HTMLTableElement>(
+      '.el-table__header-wrapper > table'
+    )
+    const bodyWrapper = tableRoot.querySelector<HTMLElement>('.el-table__body-wrapper')
+    if (!headerTable || !bodyWrapper) return
+
+    const totalColumnWidth = Array.from(
+      headerTable.querySelectorAll<HTMLTableColElement>('colgroup > col')
+    ).reduce((total, col) => {
+      const width =
+        Number.parseFloat(col.getAttribute('width') || '') ||
+        Number.parseFloat(col.style.width || '') ||
+        col.getBoundingClientRect().width
+      return total + width
+    }, 0)
+    const tableWidth = Math.max(totalColumnWidth, bodyWrapper.clientWidth)
+
+    Array.from(
+      tableRoot.querySelectorAll<HTMLTableElement>(
+        '.el-table__header-wrapper > table, .el-table__body-wrapper table'
+      )
+    )
+      .filter(isOwnedTableElement)
+      .forEach((table) => {
+        table.style.width = `${tableWidth}px`
+        table.style.minWidth = `${tableWidth}px`
+      })
   }
 
   // 分页大小变化
@@ -300,12 +656,29 @@
     scrollToTop() // 页码改变后滚动到表格顶部
   }
 
+  const handleHeaderDragEnd = (
+    newWidth: number,
+    oldWidth: number,
+    column: unknown,
+    event: MouseEvent
+  ) => {
+    const columnValue = column as { property?: string; prop?: string; type?: string }
+    const key = String(columnValue.property || columnValue.prop || columnValue.type || '')
+    if (key && newWidth > 0) {
+      columnWidths.value = { ...columnWidths.value, [key]: newWidth }
+    }
+    emit('header-dragend', newWidth, oldWidth, column, event)
+  }
+
   const { scrollToTop: scrollPageToTop } = useCommon()
 
   // 滚动表格内容到顶部，并可以联动页面滚动到顶部
   const scrollToTop = () => {
     nextTick(() => {
       elTableRef.value?.setScrollTop(0) // 滚动 ElTable 内部滚动条到顶部
+      if (useMobileCardMode.value) {
+        mobileCardListRef.value?.scrollTo({ top: 0 })
+      }
       scrollPageToTop() // 调用公共 composable 滚动页面到顶部
     })
   }
@@ -320,6 +693,13 @@
   const emit = defineEmits<{
     (e: 'pagination:size-change', val: number): void
     (e: 'pagination:current-change', val: number): void
+    (
+      e: 'header-dragend',
+      newWidth: number,
+      oldWidth: number,
+      column: unknown,
+      event: MouseEvent
+    ): void
   }>()
 
   // 查找并绑定表格头部元素 - 使用 VueUse 优化
@@ -361,6 +741,11 @@
     scrollToTop,
     elTableRef
   })
+
+  onMounted(() => {
+    inFullHeightLayout.value = Boolean(tableRootRef.value?.closest('.art-full-height'))
+  })
+  onUnmounted(cleanupColumnDrag)
 </script>
 
 <style lang="scss" scoped>

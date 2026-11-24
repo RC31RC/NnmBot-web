@@ -40,6 +40,8 @@ import { useCeremony } from '@/hooks/core/useCeremony'
 import { StorageConfig } from '@/utils'
 import { SETTING_DEFAULT_CONFIG } from '@/config/setting'
 
+const DUAL_MENU_MIGRATION_KEY = 'nnm-admin-dual-menu'
+
 /**
  * 系统设置状态管理
  * 管理应用的菜单、主题、界面显示等各项设置
@@ -56,6 +58,8 @@ export const useSettingStore = defineStore(
     const menuOpen = ref(SETTING_DEFAULT_CONFIG.menuOpen)
     /** 双菜单是否显示文本 */
     const dualMenuShowText = ref(SETTING_DEFAULT_CONFIG.dualMenuShowText)
+    /** 双栏菜单子菜单是否固定显示 */
+    const dualMenuPinned = ref(SETTING_DEFAULT_CONFIG.dualMenuPinned)
 
     // 主题相关设置
     /** 系统主题类型 */
@@ -88,6 +92,8 @@ export const useSettingStore = defineStore(
     const showFestivalText = ref(SETTING_DEFAULT_CONFIG.showFestivalText)
     /** 是否显示水印 */
     const watermarkVisible = ref(SETTING_DEFAULT_CONFIG.watermarkVisible)
+    /** 是否在移动端将表格切换为卡片 */
+    const mobileTableCardMode = ref(SETTING_DEFAULT_CONFIG.mobileTableCardMode)
 
     // 功能设置
     /** 是否自动关闭 */
@@ -206,8 +212,8 @@ export const useSettingStore = defineStore(
     /**
      * 切换边框模式
      */
-    const setBorderMode = () => {
-      boxBorderMode.value = !boxBorderMode.value
+    const setBorderMode = (enabled: boolean) => {
+      boxBorderMode.value = enabled
     }
 
     /**
@@ -221,8 +227,8 @@ export const useSettingStore = defineStore(
     /**
      * 切换唯一展开模式
      */
-    const setUniqueOpened = () => {
-      uniqueOpened.value = !uniqueOpened.value
+    const setUniqueOpened = (enabled: boolean) => {
+      uniqueOpened.value = enabled
     }
 
     /**
@@ -343,6 +349,14 @@ export const useSettingStore = defineStore(
     }
 
     /**
+     * 设置移动端表格展示模式
+     * @param enabled 是否使用卡片模式
+     */
+    const setMobileTableCardMode = (enabled: boolean) => {
+      mobileTableCardMode.value = enabled
+    }
+
+    /**
      * 设置自定义圆角
      * @param radius 圆角值
      */
@@ -375,6 +389,10 @@ export const useSettingStore = defineStore(
       dualMenuShowText.value = show
     }
 
+    const setDualMenuPinned = (pinned: boolean) => {
+      dualMenuPinned.value = pinned
+    }
+
     return {
       menuType,
       menuOpenWidth,
@@ -399,11 +417,13 @@ export const useSettingStore = defineStore(
       menuOpen,
       refresh,
       watermarkVisible,
+      mobileTableCardMode,
       customRadius,
       holidayFireworksLoaded,
       showFestivalText,
       festivalDate,
       dualMenuShowText,
+      dualMenuPinned,
       containerWidth,
       getMenuTheme,
       isDark,
@@ -434,17 +454,26 @@ export const useSettingStore = defineStore(
       setMenuOpen,
       reload,
       setWatermarkVisible,
+      setMobileTableCardMode,
       setCustomRadius,
       setholidayFireworksLoaded,
       setShowFestivalText,
       setFestivalDate,
-      setDualMenuShowText
+      setDualMenuShowText,
+      setDualMenuPinned
     }
   },
   {
     persist: {
       key: 'setting',
-      storage: localStorage
+      storage: localStorage,
+      afterHydrate: ({ store }) => {
+        // 双栏菜单是当前管理端的默认布局，只迁移一次，后续保留用户手动选择。
+        if (localStorage.getItem(DUAL_MENU_MIGRATION_KEY)) return
+
+        store.menuType = MenuTypeEnum.DUAL_MENU
+        localStorage.setItem(DUAL_MENU_MIGRATION_KEY, '1')
+      }
     }
   }
 )

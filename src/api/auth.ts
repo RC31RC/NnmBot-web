@@ -1,4 +1,4 @@
-import request from '@/utils/http'
+import request, { ADMIN_API_PREFIX } from '@/utils/http'
 
 /**
  * 登录
@@ -7,8 +7,8 @@ import request from '@/utils/http'
  */
 export function fetchLogin(params: Api.Auth.LoginParams) {
   return request.post<Api.Auth.LoginResponse>({
-    url: '/api/admin/v1/auth/login',
-    params
+    url: `${ADMIN_API_PREFIX}/auth/login`,
+    data: params
     // showSuccessMessage: true // 显示成功消息
     // showErrorMessage: false // 不显示错误消息
   })
@@ -19,8 +19,9 @@ export function fetchLogin(params: Api.Auth.LoginParams) {
  * @returns 用户信息
  */
 export function fetchGetUserInfo() {
-  return request.get<Api.Auth.UserInfo>({
-    url: '/api/admin/v1/me'
+  return request.post<Api.Auth.UserInfo>({
+    url: `${ADMIN_API_PREFIX}/me`,
+    data: {}
     // 自定义请求头
     // headers: {
     //   'X-Custom-Header': 'your-custom-value'

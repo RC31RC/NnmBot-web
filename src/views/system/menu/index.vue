@@ -64,8 +64,9 @@
     fetchUpdatePermission
   } from '@/api/system-manage'
   import { useAuth } from '@/hooks/core/useAuth'
+  import { useRouteDataLoader } from '@/hooks/core/useRouteDataLoader'
   import { ElMessage, ElMessageBox, ElTag } from 'element-plus'
-  import { computed, h, nextTick, onMounted, reactive, ref } from 'vue'
+  import { computed, h, nextTick, reactive, ref } from 'vue'
 
   defineOptions({ name: 'Menus' })
 
@@ -127,8 +128,6 @@
       loading.value = false
     }
   }
-
-  onMounted(getMenuList)
 
   const getRowKey = (row: AppRouteRecord) =>
     row.meta?.isAuthButton ? `permission:${row.meta.permissionId}` : `menu:${row.id}`
@@ -277,6 +276,8 @@
       }
     }
   ])
+
+  useRouteDataLoader(getMenuList)
 
   const convertAuthListToChildren = (items: AppRouteRecord[]): AppRouteRecord[] =>
     items.map((item) => {

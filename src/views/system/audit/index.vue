@@ -11,7 +11,7 @@
     <ElCard class="art-table-card">
       <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData" />
       <ArtTable
-        :loading="loading"
+        :loading="initialLoading"
         :data="data"
         :columns="columns"
         :pagination="pagination"
@@ -50,6 +50,7 @@
     columnChecks,
     data,
     loading,
+    initialLoading,
     pagination,
     getData,
     replaceSearchParams,
@@ -65,6 +66,8 @@
         size: 20
       },
       columnsFactory: () => [
+        { prop: 'id', label: '日志 ID', width: 100 },
+        { prop: 'operatorId', label: '操作人 ID', width: 110 },
         { prop: 'operatorName', label: '操作人', width: 130 },
         {
           prop: 'action',

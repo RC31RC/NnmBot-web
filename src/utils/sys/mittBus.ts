@@ -43,6 +43,30 @@
  */
 import mitt, { type Emitter } from 'mitt'
 
+export type AdminTaskNotificationStatus =
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED'
+
+export interface AdminTaskNotificationEvent {
+  taskId: string
+  taskType: string
+  status: AdminTaskNotificationStatus
+  stage: string
+  message: string
+  current: number
+  total: number
+  percent: number
+  result?: unknown
+  error?: string
+  errorCode?: number
+  errorType?: 'BUSINESS' | 'SYSTEM'
+  sequence: number
+  updatedAt: string
+}
+
 // 定义事件类型映射
 type Events = {
   // 烟花效果事件 - 可选的图片URL参数
@@ -55,6 +79,10 @@ type Events = {
   openChat: void
   // 打开锁屏事件 - 无参数
   openLockScreen: void
+  // 管理端长任务的进度和结果
+  adminTaskEvent: AdminTaskNotificationEvent
+  communityPreviewHandled: string
+  officialPreviewHandled: string
 }
 
 // 创建类型安全的事件总线实例

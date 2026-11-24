@@ -158,6 +158,8 @@ export interface EnvConfig {
   VITE_BASE_URL: string
   // API 地址
   VITE_API_URL: string
+  VITE_ADMIN_API_PREFIX?: string
+  VITE_WITH_CREDENTIALS?: string
   // 是否开启 Mock
   VITE_USE_MOCK?: string
   // 是否开启压缩

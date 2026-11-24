@@ -38,6 +38,69 @@
     "confirm": "Confirm",
     "logOutTips": "Do you want to log out?"
   },
+  "warframe": {
+    "forum": {
+      "description": "Maintain Warframe build articles searchable by the wf配装 command",
+      "create": "New Article",
+      "keyword": "Keyword",
+      "keywordPlaceholder": "Title, summary, tag, or article code",
+      "category": "Category",
+      "categoryPlaceholder": "Filter by category",
+      "status": "Status",
+      "statusPlaceholder": "All statuses",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "search": "Search",
+      "reset": "Reset",
+      "empty": "No forum articles",
+      "title": "Title",
+      "slug": "Article Code",
+      "tags": "Tags",
+      "url": "Article URL",
+      "sortOrder": "Order",
+      "updatedAt": "Updated At",
+      "operation": "Actions",
+      "view": "View Article",
+      "edit": "Edit Article",
+      "delete": "Delete Article",
+      "cancel": "Cancel",
+      "deleteConfirm": "Delete article “{title}”?",
+      "deleteSuccess": "Article deleted",
+      "back": "Back to Forum",
+      "notFound": "Forum article not found",
+      "loadFailed": "Failed to load forum article",
+      "formDescription": "Saved articles can be searched by the wf配装 command and return their original URL",
+      "titlePlaceholder": "Enter an article title",
+      "slugPlaceholder": "Enter a stable article code, for example mesa-prime-build",
+      "tagsPlaceholder": "Select from the preset tags",
+      "summary": "Summary",
+      "urlPlaceholder": "Enter a directly accessible forum article URL",
+      "coverUrl": "Cover URL",
+      "coverUrlPlaceholder": "Optional image URL",
+      "uploadCover": "Upload Cover",
+      "removeCover": "Remove Cover",
+      "coverImageOnly": "Only image files can be used as a cover",
+      "coverUploaded": "Cover uploaded",
+      "content": "Content",
+      "attachments": "Attachments",
+      "uploadAttachment": "Upload and Insert",
+      "attachmentHint": "Upload images in the editor. Other files are inserted as links. Maximum 50MB per file.",
+      "attachmentUploaded": "Attachment uploaded and inserted",
+      "save": "Save",
+      "titleRequired": "Please enter an article title",
+      "slugRequired": "Please enter an article code",
+      "urlRequired": "Please enter an article URL",
+      "urlInvalid": "Please enter a valid URL",
+      "contentRequired": "Please enter article content",
+      "operationDenied": "You can only manage your own articles or articles created by lower-level users",
+      "updateSuccess": "Article updated",
+      "createSuccess": "Article created"
+    }
+  },
+  "menu": {
+    "pinSubmenu": "Pin submenu",
+    "unpinSubmenu": "Unpin submenu"
+  },
   "search": {
     "placeholder": "Search page",
     "historyTitle": "Search history",
@@ -55,7 +118,9 @@
       "list": ["Light", "Dark", "System"]
     },
     "menu": {
-      "title": "Menu Style"
+      "title": "Menu Style",
+      "list": ["Design", "Dark", "Light"],
+      "unavailable": "Top-only layout has no sidebar; dark system theme controls the menu colors"
     },
     "color": {
       "title": "Theme Color"
@@ -81,10 +146,15 @@
         "progressBar": "Show top progress bar",
         "weakMode": "Color Weakness Mode",
         "watermark": "Global watermark",
+        "mobileTableCardMode": "Mobile table card mode",
         "menuWidth": "Menu width",
         "tabStyle": "Tab style",
         "pageTransition": "Page animation",
         "borderRadius": "Custom radius"
+      },
+      "tips": {
+        "accordion": "Only one submenu per level stays open; dual-column top categories use a separate rail",
+        "mobileTableCardMode": "On narrow screens, default to cards; you can still choose table or cards manually"
       }
     },
     "tabStyle": {
@@ -111,7 +181,8 @@
   },
   "notice": {
     "title": "Notice",
-    "btnRead": "Mark as read",
+    "clear": "Clear",
+    "delete": "Delete notification",
     "bar": ["Notice", "Message", "Todo"],
     "text": ["No"],
     "viewAll": "View all"
@@ -310,7 +381,30 @@
     },
     "bot": {
       "title": "Bot Management",
-      "instance": "Bot Instances"
+      "instance": "Instance Management",
+      "command": {
+        "title": "Command Management",
+        "system": "System Commands",
+        "status": "Status",
+        "help": "Help",
+        "warframe": "Warframe Commands",
+        "template": "Template Management"
+      },
+      "capability": "Instance Capabilities",
+      "group": "Group Management",
+      "notification": "Notification Editor",
+      "cluster": "Cluster Management"
+    },
+    "warframe": {
+      "title": "Warframe",
+      "alias": "Item Aliases",
+      "data": "Game Data",
+      "worldState": "World State",
+      "community": "Community Data",
+      "forum": "Forum",
+      "forumArticles": "Article Management",
+      "forumDetail": "Forum Article Detail",
+      "forumPublish": "New Forum Article"
     },
     "safeguard": {
       "title": "Safeguard",

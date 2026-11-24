@@ -1,8 +1,12 @@
 <template>
   <div class="art-full-height">
     <ElCard class="art-table-card" style="margin-top: 0">
-      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="loadSessions" />
-      <ArtTable :loading="loading" :data="sessions" :columns="columns" />
+      <ArtTableHeader
+        v-model:columns="columnChecks"
+        :loading="loading"
+        @refresh="() => loadSessions(true)"
+      />
+      <ArtTable :loading="loading && sessions.length === 0" :data="sessions" :columns="columns" />
     </ElCard>
   </div>
 </template>
@@ -13,8 +17,10 @@
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { useUserStore } from '@/store/modules/user'
+  import { useRouteDataLoader } from '@/hooks/core/useRouteDataLoader'
   import { ElMessage, ElMessageBox, ElTag, ElTooltip } from 'element-plus'
-  import { h, onMounted, ref } from 'vue'
+  import { h, ref } from 'vue'
+  import { mergeReactiveList } from '@/utils/collection/mergeByKey'
 
   defineOptions({ name: 'OnlineSession' })
 
@@ -25,6 +31,7 @@
   const sessions = ref<SessionItem[]>([])
 
   const { columnChecks, columns } = useTableColumns<SessionItem>(() => [
+    { prop: 'userId', label: '用户 ID', width: 100 },
     { prop: 'userName', label: '用户名', minWidth: 130 },
     { prop: 'deviceType', label: '设备', width: 120 },
     { prop: 'loginTime', label: '登录时间', width: 180 },
@@ -63,13 +70,26 @@
     }
   ])
 
-  const loadSessions = async () => {
-    loading.value = true
-    try {
-      sessions.value = await fetchGetSessionList()
-    } finally {
-      loading.value = false
-    }
+  let loadingPromise: Promise<void> | undefined
+
+  const loadSessions = (force = false): Promise<void> => {
+    if (loadingPromise) return loadingPromise
+    if (!force && sessions.value.length > 0) return Promise.resolve()
+
+    loadingPromise = (async () => {
+      loading.value = true
+      try {
+        mergeReactiveList(sessions.value, await fetchGetSessionList(), (session) => session.token)
+      } finally {
+        loading.value = false
+      }
+    })()
+
+    const currentPromise = loadingPromise
+    void currentPromise.finally(() => {
+      if (loadingPromise === currentPromise) loadingPromise = undefined
+    })
+    return currentPromise
   }
 
   const kickout = async (row: SessionItem) => {
@@ -80,8 +100,8 @@
     })
     await fetchKickoutSession(row.token)
     ElMessage.success('会话已下线')
-    loadSessions()
+    await loadSessions(true)
   }
 
-  onMounted(loadSessions)
+  useRouteDataLoader(loadSessions)
 </script>

@@ -175,6 +175,8 @@ $popup-menu-radius: 6px;
 
   // ---------------------- Light theme menu ----------------------
   .el-menu-light {
+    @include theme-menu-base;
+
     .el-sub-menu__title,
     .el-menu-item {
       .menu-icon {

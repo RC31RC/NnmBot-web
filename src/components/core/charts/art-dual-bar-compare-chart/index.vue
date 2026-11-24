@@ -4,7 +4,7 @@
 </template>
 
 <script setup lang="ts">
-  import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
+  import { useChartOps, useChartColors, useChartComponent } from '@/hooks/core/useChart'
   import type { EChartsOption, BarSeriesOption } from '@/plugins/echarts'
   import type { BidirectionalBarChartProps } from '@/types/component/chart'
 
@@ -15,7 +15,6 @@
     height: useChartOps().chartHeight,
     loading: false,
     isEmpty: false,
-    colors: () => useChartOps().colors,
 
     // 数据配置
     positiveData: () => [],
@@ -42,6 +41,7 @@
     showLegend: false,
     legendPosition: 'bottom'
   })
+  const chartColors = useChartColors(props)
 
   // 创建系列配置的辅助函数
   const createSeriesConfig = (config: {
@@ -64,7 +64,7 @@
       data: config.data,
       itemStyle: {
         borderRadius: config.borderRadius,
-        color: props.colors[config.colorIndex]
+        color: chartColors.value[config.colorIndex]
       },
       label: {
         show: props.showDataLabel,

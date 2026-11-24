@@ -1,5 +1,5 @@
 <template>
-  <div v-if="width > 1000">
+  <div v-if="width > 800">
     <SectionTitle :title="$t('setting.menuType.title')" />
     <div class="setting-box-wrap">
       <div

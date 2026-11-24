@@ -8,8 +8,11 @@ import { articleRoutes } from './article'
 import { resultRoutes } from './result'
 import { exceptionRoutes } from './exception'
 import { safeguardRoutes } from './safeguard'
+import { nestedMenuRoutes } from './nested'
 import { helpRoutes } from './help'
 import { botRoutes } from './bot'
+import { warframeRoutes } from './warframe'
+import { externalAppRoutes } from './external-apps'
 
 /**
  * 导出所有模块化路由
@@ -17,7 +20,9 @@ import { botRoutes } from './bot'
 export const routeModules: AppRouteRecord[] = [
   dashboardRoutes,
   systemRoutes,
+  ...externalAppRoutes,
   botRoutes,
+  warframeRoutes,
   templateRoutes,
   widgetsRoutes,
   examplesRoutes,
@@ -25,5 +30,6 @@ export const routeModules: AppRouteRecord[] = [
   resultRoutes,
   exceptionRoutes,
   safeguardRoutes,
+  nestedMenuRoutes,
   ...helpRoutes
 ]

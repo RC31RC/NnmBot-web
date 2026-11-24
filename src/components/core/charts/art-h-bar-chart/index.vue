@@ -9,7 +9,7 @@
 </template>
 
 <script setup lang="ts">
-  import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
+  import { useChartOps, useChartColors, useChartComponent } from '@/hooks/core/useChart'
   import { getCssVar } from '@/utils/ui'
   import { graphic, type EChartsOption } from '@/plugins/echarts'
   import type { BarChartProps, BarDataItem } from '@/types/component/chart'
@@ -21,7 +21,6 @@
     height: useChartOps().chartHeight,
     loading: false,
     isEmpty: false,
-    colors: () => useChartOps().colors,
 
     // 数据配置
     data: () => [0, 0, 0, 0, 0, 0, 0],
@@ -39,6 +38,7 @@
     showLegend: false,
     legendPosition: 'bottom'
   })
+  const chartColors = useChartColors(props)
 
   // 判断是否为多数据
   const isMultipleData = computed(() => {
@@ -55,7 +55,7 @@
     if (customColor) return customColor
 
     if (index !== undefined) {
-      return props.colors![index % props.colors!.length]
+      return chartColors.value[index % chartColors.value.length]
     }
 
     // 默认渐变色
@@ -179,7 +179,7 @@
       if (isMultipleData.value) {
         const multiData = props.data as BarDataItem[]
         options.series = multiData.map((item, index) => {
-          const computedColor = getColor(props.colors[index], index)
+          const computedColor = getColor(chartColors.value[index], index)
 
           return createSeriesItem({
             name: item.name,

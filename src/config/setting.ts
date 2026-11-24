@@ -28,13 +28,15 @@ import { SystemThemeEnum, MenuThemeEnum, MenuTypeEnum, ContainerWidthEnum } from
  */
 export const SETTING_DEFAULT_CONFIG = {
   /** 菜单类型 */
-  menuType: MenuTypeEnum.LEFT,
+  menuType: MenuTypeEnum.DUAL_MENU,
   /** 菜单展开宽度 */
   menuOpenWidth: 230,
   /** 菜单是否展开 */
   menuOpen: true,
   /** 双菜单是否显示文本 */
   dualMenuShowText: false,
+  /** 双栏菜单子菜单是否固定显示 */
+  dualMenuPinned: false,
   /** 系统主题类型 */
   systemThemeType: SystemThemeEnum.AUTO,
   /** 系统主题模式 */
@@ -63,6 +65,8 @@ export const SETTING_DEFAULT_CONFIG = {
   showFestivalText: false,
   /** 是否显示水印 */
   watermarkVisible: false,
+  /** 移动端表格是否使用卡片模式 */
+  mobileTableCardMode: false,
   /** 是否自动关闭 */
   autoClose: false,
   /** 是否唯一展开 */

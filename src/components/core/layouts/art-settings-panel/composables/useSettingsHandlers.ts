@@ -1,5 +1,4 @@
 import { useSettingStore } from '@/store/modules/setting'
-import { storeToRefs } from 'pinia'
 import type { ContainerWidthEnum } from '@/enums/appEnum'
 
 /**
@@ -64,7 +63,7 @@ export function useSettingsHandlers() {
     workTab: createToggleHandler(() => settingStore.setWorkTab(!settingStore.showWorkTab)),
 
     // 菜单手风琴
-    uniqueOpened: createToggleHandler(() => settingStore.setUniqueOpened()),
+    uniqueOpened: createValueHandler<boolean>((enabled) => settingStore.setUniqueOpened(enabled)),
 
     // 显示菜单按钮
     menuButton: createToggleHandler(() => settingStore.setButton()),
@@ -97,6 +96,11 @@ export function useSettingsHandlers() {
       settingStore.setWatermarkVisible(!settingStore.watermarkVisible)
     ),
 
+    // 移动端表格卡片模式
+    mobileTableCardMode: createValueHandler<boolean>((enabled: boolean) =>
+      settingStore.setMobileTableCardMode(enabled)
+    ),
+
     // 菜单展开宽度
     menuOpenWidth: createValueHandler<number>((width: number) =>
       settingStore.setMenuOpenWidth(width)
@@ -120,20 +124,10 @@ export function useSettingsHandlers() {
   const boxStyleHandlers = {
     // 设置盒子模式
     setBoxMode: (type: 'border-mode' | 'shadow-mode') => {
-      const { boxBorderMode } = storeToRefs(settingStore)
-
-      // 防止重复设置
-      if (
-        (type === 'shadow-mode' && boxBorderMode.value === false) ||
-        (type === 'border-mode' && boxBorderMode.value === true)
-      ) {
-        return
-      }
-
-      setTimeout(() => {
-        domOperations.setRootAttribute('data-box-mode', type)
-        settingStore.setBorderMode()
-      }, 50)
+      const borderMode = type === 'border-mode'
+      if (settingStore.boxBorderMode === borderMode) return
+      settingStore.setBorderMode(borderMode)
+      domOperations.setRootAttribute('data-box-mode', type)
     }
   }
 
@@ -142,7 +136,6 @@ export function useSettingsHandlers() {
     // 选择主题色
     selectColor: (theme: string) => {
       settingStore.setElementTheme(theme)
-      settingStore.reload()
     }
   }
 

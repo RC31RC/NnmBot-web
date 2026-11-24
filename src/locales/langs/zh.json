@@ -38,6 +38,69 @@
     "confirm": "确定",
     "logOutTips": "您是否要退出登录?"
   },
+  "warframe": {
+    "forum": {
+      "description": "维护可供 wf配装 命令检索的 Warframe 配装文章",
+      "create": "新增文章",
+      "keyword": "关键词",
+      "keywordPlaceholder": "标题、摘要、标签或文章编码",
+      "category": "分类",
+      "categoryPlaceholder": "按分类筛选",
+      "status": "状态",
+      "statusPlaceholder": "全部状态",
+      "enabled": "启用",
+      "disabled": "停用",
+      "search": "查询",
+      "reset": "重置",
+      "empty": "暂无论坛文章",
+      "title": "标题",
+      "slug": "文章编码",
+      "tags": "标签",
+      "url": "文章地址",
+      "sortOrder": "排序",
+      "updatedAt": "更新时间",
+      "operation": "操作",
+      "view": "查看文章",
+      "edit": "编辑文章",
+      "delete": "删除文章",
+      "cancel": "取消",
+      "deleteConfirm": "确定删除文章“{title}”吗？",
+      "deleteSuccess": "文章已删除",
+      "back": "返回论坛",
+      "notFound": "论坛文章不存在",
+      "loadFailed": "论坛文章加载失败",
+      "formDescription": "文章保存后可被 wf配装 命令模糊检索并返回原文地址",
+      "titlePlaceholder": "请输入文章标题",
+      "slugPlaceholder": "请输入稳定的文章编码，例如 mesa-prime-build",
+      "tagsPlaceholder": "从预设标签中选择",
+      "summary": "摘要",
+      "urlPlaceholder": "请输入可直接打开的论坛文章 URL",
+      "coverUrl": "封面地址",
+      "coverUrlPlaceholder": "可选，填写图片 URL",
+      "uploadCover": "上传封面",
+      "removeCover": "移除封面",
+      "coverImageOnly": "封面只能上传图片文件",
+      "coverUploaded": "封面上传成功",
+      "content": "文章内容",
+      "attachments": "文章附件",
+      "uploadAttachment": "上传并插入附件",
+      "attachmentHint": "图片可直接在编辑器中上传，其他附件上传后会自动插入正文链接，单个文件不超过 50MB",
+      "attachmentUploaded": "附件已上传并插入正文",
+      "save": "保存",
+      "titleRequired": "请输入文章标题",
+      "slugRequired": "请输入文章编码",
+      "urlRequired": "请输入文章地址",
+      "urlInvalid": "请输入合法的 URL",
+      "contentRequired": "请输入文章内容",
+      "operationDenied": "你只能维护自己创建的文章，或权限等级低于你的用户所创建的文章",
+      "updateSuccess": "文章已更新",
+      "createSuccess": "文章已创建"
+    }
+  },
+  "menu": {
+    "pinSubmenu": "固定子菜单",
+    "unpinSubmenu": "取消固定子菜单"
+  },
   "search": {
     "placeholder": "搜索页面",
     "historyTitle": "搜索历史",
@@ -55,7 +118,9 @@
       "list": ["浅色", "深色", "系统"]
     },
     "menu": {
-      "title": "菜单风格"
+      "title": "菜单风格",
+      "list": ["设计风格", "深色风格", "浅色风格"],
+      "unavailable": "纯顶部菜单没有侧边栏；深色系统主题下菜单颜色跟随系统主题"
     },
     "color": {
       "title": "系统主题色"
@@ -81,10 +146,15 @@
         "progressBar": "显示顶部进度条",
         "weakMode": "色弱模式",
         "watermark": "全局水印",
+        "mobileTableCardMode": "移动端表格卡片模式",
         "menuWidth": "菜单宽度",
         "tabStyle": "标签页风格",
         "pageTransition": "页面切换动画",
         "borderRadius": "自定义圆角"
+      },
+      "tips": {
+        "accordion": "仅控制同级子菜单同时展开的数量；双列菜单的一级分类由独立栏切换",
+        "mobileTableCardMode": "窄屏时默认使用卡片；仍可手动切换表格或卡片"
       }
     },
     "tabStyle": {
@@ -111,7 +181,8 @@
   },
   "notice": {
     "title": "通知",
-    "btnRead": "标为已读",
+    "clear": "清空",
+    "delete": "删除通知",
     "bar": ["通知", "消息", "代办"],
     "text": ["暂无"],
     "viewAll": "查看全部"
@@ -310,7 +381,30 @@
     },
     "bot": {
       "title": "机器人管理",
-      "instance": "机器人实例"
+      "instance": "实例管理",
+      "command": {
+        "title": "命令管理",
+        "system": "系统命令",
+        "status": "状态",
+        "help": "帮助",
+        "warframe": "Warframe 命令",
+        "template": "模板管理"
+      },
+      "capability": "实例能力管理",
+      "group": "群组管理",
+      "notification": "通知编辑",
+      "cluster": "集群管理"
+    },
+    "warframe": {
+      "title": "Warframe",
+      "alias": "物品别名",
+      "data": "游戏数据",
+      "worldState": "世界数据",
+      "community": "社区数据",
+      "forum": "论坛",
+      "forumArticles": "文章管理",
+      "forumDetail": "论坛文章详情",
+      "forumPublish": "新增论坛文章"
     },
     "safeguard": {
       "title": "运维管理",

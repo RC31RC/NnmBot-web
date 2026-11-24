@@ -10,7 +10,7 @@
 
 <script setup lang="ts">
   import type { EChartsOption } from '@/plugins/echarts'
-  import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
+  import { useChartOps, useChartColors, useChartComponent } from '@/hooks/core/useChart'
   import type { RadarChartProps } from '@/types/component/chart'
 
   defineOptions({ name: 'ArtRadarChart' })
@@ -20,7 +20,6 @@
     height: useChartOps().chartHeight,
     loading: false,
     isEmpty: false,
-    colors: () => useChartOps().colors,
 
     // 数据配置
     indicator: () => [],
@@ -31,6 +30,7 @@
     showLegend: false,
     legendPosition: 'bottom'
   })
+  const chartColors = useChartColors(props)
 
   // 使用新的图表组件抽象
   const { chartRef, isDark, getAnimationConfig, getTooltipStyle } = useChartComponent({
@@ -78,13 +78,13 @@
               symbolSize: 4,
               lineStyle: {
                 width: 2,
-                color: props.colors[index % props.colors.length]
+                color: chartColors.value[index % chartColors.value.length]
               },
               itemStyle: {
-                color: props.colors[index % props.colors.length]
+                color: chartColors.value[index % chartColors.value.length]
               },
               areaStyle: {
-                color: props.colors[index % props.colors.length],
+                color: chartColors.value[index % chartColors.value.length],
                 opacity: 0.1
               },
               emphasis: {

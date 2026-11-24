@@ -29,6 +29,7 @@
   defineOptions({ name: 'ArtWangEditor' })
 
   type InsertFnType = (url: string, alt: string, href: string) => void
+  type InsertVideoFnType = (url: string, poster: string) => void
 
   const { VITE_API_URL } = import.meta.env
 
@@ -165,6 +166,39 @@
       } catch (error) {
         console.error('图片上传失败:', error)
         ElMessage.error(`图片上传失败 ${EmojiText[500]}`)
+      }
+    }
+
+    editorConfig.MENU_CONF.uploadVideo = {
+      fieldName: mergedUploadConfig.value.fieldName,
+      maxFileSize: mergedUploadConfig.value.maxFileSize,
+      maxNumberOfFiles: mergedUploadConfig.value.maxNumberOfFiles,
+      allowedFileTypes: ['video/*'],
+      server: uploadServer.value,
+      headers: {
+        Authorization: userStore.accessToken
+      },
+      async customUpload(file: File, insertFn: InsertVideoFnType) {
+        try {
+          const formData = new FormData()
+          formData.append(mergedUploadConfig.value.fieldName, file)
+          const response = await request.post<{ url: string }>({
+            url: props.uploadConfig?.server,
+            data: formData,
+            headers: {
+              'Content-Type': 'multipart/form-data',
+              Authorization: userStore.accessToken
+            }
+          })
+          if (!response.url) {
+            throw new Error('上传失败，请检查服务端配置')
+          }
+          insertFn(response.url, '')
+          ElMessage.success(`视频上传成功 ${EmojiText[200]}`)
+        } catch (error) {
+          console.error('视频上传失败:', error)
+          ElMessage.error(`视频上传失败 ${EmojiText[500]}`)
+        }
       }
     }
   }

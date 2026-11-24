@@ -17,7 +17,17 @@
  * @author Art Design Pro Team
  */
 
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick, readonly } from 'vue'
+import {
+  ref,
+  reactive,
+  computed,
+  onMounted,
+  onActivated,
+  onUnmounted,
+  nextTick,
+  readonly
+} from 'vue'
+import type { Ref } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { useTableColumns } from './useTableColumns'
 import type { ColumnOption } from '@/types/component'
@@ -35,6 +45,7 @@ import {
   createErrorHandler
 } from '../../utils/table/tableUtils'
 import { tableConfig } from '../../utils/table/tableConfig'
+import { mergeReactiveList, type CollectionKey } from '@/utils/collection/mergeByKey'
 
 // 类型推导工具类型
 type InferApiParams<T> = T extends (params: infer P) => any ? P : never
@@ -67,6 +78,8 @@ export interface UseTableConfig<
       /** 每页条数字段名，默认为 'size' */
       size?: string
     }
+    /** 列表稳定主键；默认自动使用记录的 id 字段 */
+    dataKey?: CollectionKey<TRecord>
   }
 
   // 数据处理
@@ -141,7 +154,8 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
       excludeParams = [],
       immediate = true,
       columnsFactory,
-      paginationKey
+      paginationKey,
+      dataKey
     },
     transform: { dataTransformer, responseAdapter = defaultResponseAdapter } = {},
     performance: {
@@ -192,7 +206,16 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
   const error = ref<TableError | null>(null)
 
   // 表格数据
-  const data = ref<TRecord[]>([])
+  // 泛型记录可能包含 Vue 可展开的字段，显式固定 Ref 类型避免 UnwrapRef 污染业务类型。
+  const data = ref([]) as Ref<TRecord[]>
+  const recordKey: CollectionKey<TRecord> =
+    dataKey ||
+    ((record: TRecord) => {
+      if (typeof record !== 'object' || record === null || !('id' in record)) {
+        return undefined
+      }
+      return (record as { id?: string | number }).id
+    })
 
   // 请求取消控制器
   let abortController: AbortController | null = null
@@ -317,7 +340,7 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
       if (useCache && cache) {
         const cachedItem = cache.get(requestParams)
         if (cachedItem) {
-          data.value = cachedItem.data
+          mergeReactiveList(data.value, cachedItem.data, recordKey)
           updatePaginationFromResponse(pagination, cachedItem.response)
 
           // 修复：避免重复设置相同的值，防止响应式循环更新
@@ -361,7 +384,7 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
       }
 
       // 更新状态
-      data.value = tableData
+      mergeReactiveList(data.value, tableData, recordKey)
       updatePaginationFromResponse(pagination, standardResponse)
 
       // 修复：避免重复设置相同的值，防止响应式循环更新
@@ -399,7 +422,6 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
 
       // 状态机：请求失败，进入 error 状态
       loadingState.value = 'error'
-      data.value = []
       const tableError = handleError(err, '获取表格数据失败')
       throw tableError
     } finally {
@@ -641,9 +663,17 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
 
   // 挂载时自动加载数据
   if (immediate) {
-    onMounted(async () => {
-      await getData()
-    })
+    let initialLoadStarted = false
+
+    const loadInitialData = () => {
+      if (initialLoadStarted) return
+      initialLoadStarted = true
+      void getData()
+    }
+
+    onMounted(loadInitialData)
+    // KeepAlive 页面再次激活时保留当前数据，刷新由工具栏按钮显式触发。
+    onActivated(loadInitialData)
   }
 
   // 组件卸载时彻底清理
@@ -664,6 +694,8 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
     data,
     /** 数据加载状态 */
     loading: readonly(loading),
+    /** 仅在没有可展示数据时为 true，用于首屏 skeleton */
+    initialLoading: computed(() => loading.value && !hasData.value),
     /** 错误状态 */
     error: readonly(error),
     /** 数据是否为空 */

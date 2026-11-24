@@ -5,7 +5,11 @@
       <slot name="left"></slot>
     </div>
 
-    <div class="flex-c md:justify-end max-md:mt-3 max-sm:!hidden">
+    <div
+      class="flex-c md:justify-end max-md:mt-3"
+      :class="{ 'max-sm:!hidden': !showMobileControls }"
+    >
+      <slot name="before-refresh"></slot>
       <div
         v-if="showSearchBar != null"
         class="button"
@@ -25,105 +29,108 @@
           :class="loading && isManualRefresh ? 'animate-spin text-g-600' : ''"
         />
       </div>
+      <slot name="after-refresh"></slot>
 
-      <ElDropdown v-if="shouldShow('size')" @command="handleTableSizeChange">
-        <div class="button">
-          <ArtSvgIcon icon="ri:arrow-up-down-fill" />
-        </div>
-        <template #dropdown>
-          <ElDropdownMenu>
-            <div
-              v-for="item in tableSizeOptions"
-              :key="item.value"
-              class="table-size-btn-item [&_.el-dropdown-menu__item]:!mb-[3px] last:[&_.el-dropdown-menu__item]:!mb-0"
-            >
-              <ElDropdownItem
-                :key="item.value"
-                :command="item.value"
-                :class="tableSize === item.value ? '!bg-g-300/55' : ''"
-              >
-                {{ item.label }}
-              </ElDropdownItem>
-            </div>
-          </ElDropdownMenu>
-        </template>
-      </ElDropdown>
-
-      <div v-if="shouldShow('fullscreen')" class="button" @click="toggleFullScreen">
-        <ArtSvgIcon :icon="isFullScreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-line'" />
-      </div>
-
-      <!-- 列设置 -->
-      <ElPopover v-if="shouldShow('columns')" placement="bottom" trigger="click">
-        <template #reference>
+      <Teleport :to="tableControlsTarget ?? 'body'" :disabled="!tableControlsTarget">
+        <ElDropdown v-if="shouldShow('size')" @command="handleTableSizeChange">
           <div class="button">
-            <ArtSvgIcon icon="ri:align-right" />
+            <ArtSvgIcon icon="ri:arrow-up-down-fill" />
           </div>
-        </template>
-        <div>
-          <ElScrollbar max-height="380px">
-            <VueDraggable
-              v-model="columns"
-              :disabled="false"
-              filter=".fixed-column"
-              :prevent-on-filter="false"
-              @move="checkColumnMove"
-            >
+          <template #dropdown>
+            <ElDropdownMenu>
               <div
-                v-for="item in columns"
-                :key="item.prop || item.type"
-                class="column-option flex-c"
-                :class="{ 'fixed-column': item.fixed }"
+                v-for="item in tableSizeOptions"
+                :key="item.value"
+                class="table-size-btn-item [&_.el-dropdown-menu__item]:!mb-[3px] last:[&_.el-dropdown-menu__item]:!mb-0"
+              >
+                <ElDropdownItem
+                  :key="item.value"
+                  :command="item.value"
+                  :class="tableSize === item.value ? '!bg-g-300/55' : ''"
+                >
+                  {{ item.label }}
+                </ElDropdownItem>
+              </div>
+            </ElDropdownMenu>
+          </template>
+        </ElDropdown>
+
+        <div v-if="shouldShow('fullscreen')" class="button" @click="toggleFullScreen">
+          <ArtSvgIcon :icon="isFullScreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-line'" />
+        </div>
+
+        <!-- 列设置 -->
+        <ElPopover v-if="shouldShow('columns')" placement="bottom" trigger="click">
+          <template #reference>
+            <div class="button">
+              <ArtSvgIcon icon="ri:align-right" />
+            </div>
+          </template>
+          <div>
+            <ElScrollbar max-height="380px">
+              <VueDraggable
+                v-model="columns"
+                :disabled="false"
+                filter=".fixed-column"
+                :prevent-on-filter="false"
+                @move="checkColumnMove"
               >
                 <div
-                  class="drag-icon mr-2 h-4.5 flex-cc text-g-500"
-                  :class="item.fixed ? 'cursor-default text-g-300' : 'cursor-move'"
+                  v-for="item in columns"
+                  :key="item.prop || item.type"
+                  class="column-option flex-c"
+                  :class="{ 'fixed-column': item.fixed }"
                 >
-                  <ArtSvgIcon
-                    :icon="item.fixed ? 'ri:unpin-line' : 'ri:drag-move-2-fill'"
-                    class="text-base"
-                  />
+                  <div
+                    class="drag-icon mr-2 h-4.5 flex-cc text-g-500"
+                    :class="item.fixed ? 'cursor-default text-g-300' : 'cursor-move'"
+                  >
+                    <ArtSvgIcon
+                      :icon="item.fixed ? 'ri:unpin-line' : 'ri:drag-move-2-fill'"
+                      class="text-base"
+                    />
+                  </div>
+                  <ElCheckbox
+                    :model-value="getColumnVisibility(item)"
+                    @update:model-value="(val) => updateColumnVisibility(item, val)"
+                    :disabled="item.disabled"
+                    class="flex-1 min-w-0 [&_.el-checkbox__label]:overflow-hidden [&_.el-checkbox__label]:text-ellipsis [&_.el-checkbox__label]:whitespace-nowrap"
+                    >{{
+                      item.label || (item.type === 'selection' ? t('table.selection') : '')
+                    }}</ElCheckbox
+                  >
                 </div>
-                <ElCheckbox
-                  :model-value="getColumnVisibility(item)"
-                  @update:model-value="(val) => updateColumnVisibility(item, val)"
-                  :disabled="item.disabled"
-                  class="flex-1 min-w-0 [&_.el-checkbox__label]:overflow-hidden [&_.el-checkbox__label]:text-ellipsis [&_.el-checkbox__label]:whitespace-nowrap"
-                  >{{
-                    item.label || (item.type === 'selection' ? t('table.selection') : '')
-                  }}</ElCheckbox
-                >
-              </div>
-            </VueDraggable>
-          </ElScrollbar>
-        </div>
-      </ElPopover>
-      <!-- 其他设置 -->
-      <ElPopover v-if="shouldShow('settings')" placement="bottom" trigger="click">
-        <template #reference>
-          <div class="button">
-            <ArtSvgIcon icon="ri:settings-line" />
+              </VueDraggable>
+            </ElScrollbar>
           </div>
-        </template>
-        <div>
-          <ElCheckbox v-if="showZebra" v-model="isZebra" :value="true">{{
-            t('table.zebra')
-          }}</ElCheckbox>
-          <ElCheckbox v-if="showBorder" v-model="isBorder" :value="true">{{
-            t('table.border')
-          }}</ElCheckbox>
-          <ElCheckbox v-if="showHeaderBackground" v-model="isHeaderBackground" :value="true">{{
-            t('table.headerBackground')
-          }}</ElCheckbox>
-        </div>
-      </ElPopover>
+        </ElPopover>
+        <!-- 其他设置 -->
+        <ElPopover v-if="shouldShow('settings')" placement="bottom" trigger="click">
+          <template #reference>
+            <div class="button">
+              <ArtSvgIcon icon="ri:settings-line" />
+            </div>
+          </template>
+          <div>
+            <ElCheckbox v-if="showZebra" v-model="isZebra" :value="true">{{
+              t('table.zebra')
+            }}</ElCheckbox>
+            <ElCheckbox v-if="showBorder" v-model="isBorder" :value="true">{{
+              t('table.border')
+            }}</ElCheckbox>
+            <ElCheckbox v-if="showHeaderBackground" v-model="isHeaderBackground" :value="true">{{
+              t('table.headerBackground')
+            }}</ElCheckbox>
+          </div>
+        </ElPopover>
+      </Teleport>
       <slot name="right"></slot>
     </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-  import { computed, ref, onMounted, onUnmounted } from 'vue'
+  import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
   import { storeToRefs } from 'pinia'
   import { TableSizeEnum } from '@/enums/formEnum'
   import { useTableStore } from '@/store/modules/table'
@@ -151,6 +158,10 @@
     loading?: boolean
     /** 搜索栏显示状态 */
     showSearchBar?: boolean
+    /** 在窄屏保留必要的右侧操作控件 */
+    showMobileControls?: boolean
+    /** 可选容器，用于另行摆放表格专用控件。 */
+    tableControlsTarget?: HTMLElement | null
   }
 
   const props = withDefaults(defineProps<Props>(), {
@@ -159,7 +170,8 @@
     showHeaderBackground: true,
     fullClass: 'art-page-view',
     layout: 'search,refresh,size,fullscreen,columns,settings',
-    showSearchBar: undefined
+    showSearchBar: undefined,
+    showMobileControls: false
   })
 
   const columns = defineModel<ColumnOption[]>('columns', {
@@ -242,6 +254,7 @@
 
   /** 刷新事件处理 */
   const refresh = () => {
+    if (props.loading) return
     isManualRefresh.value = true
     emit('refresh')
   }
@@ -256,6 +269,16 @@
 
   /** 是否手动点击刷新 */
   const isManualRefresh = ref(false)
+
+  // 手动刷新结束后清除来源标记，避免后续普通加载误显示刷新动画。
+  watch(
+    () => props.loading,
+    (loading) => {
+      if (!loading) {
+        isManualRefresh.value = false
+      }
+    }
+  )
 
   /** 加载中 */
   const isFullScreen = ref(false)

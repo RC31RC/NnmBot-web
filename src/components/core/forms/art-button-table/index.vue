@@ -2,13 +2,19 @@
 <template>
   <div
     :class="[
-      'inline-flex items-center justify-center min-w-8 h-8 px-2.5 mr-2.5 text-sm c-p rounded-md align-middle',
+      'inline-flex items-center justify-center min-w-8 h-8 px-2.5 mr-2.5 text-sm rounded-md align-middle',
+      disabled ? 'cursor-not-allowed opacity-50' : 'c-p',
       buttonClass
     ]"
     :style="{ backgroundColor: buttonBgColor, color: iconColor }"
+    :title="title"
+    :aria-label="title"
     @click="handleClick"
   >
-    <ArtSvgIcon :icon="iconContent" />
+    <ArtSvgIcon
+      :icon="loading ? 'ri:loader-4-line' : iconContent"
+      :class="{ 'animate-spin': loading }"
+    />
   </div>
 </template>
 
@@ -26,6 +32,12 @@
     iconColor?: string
     /** 按钮背景色 */
     buttonBgColor?: string
+    /** 请求进行中 */
+    loading?: boolean
+    /** 禁止操作 */
+    disabled?: boolean
+    /** 悬浮提示 */
+    title?: string
   }
 
   const props = withDefaults(defineProps<Props>(), {})
@@ -54,6 +66,7 @@
   })
 
   const handleClick = () => {
+    if (props.disabled || props.loading) return
     emit('click')
   }
 </script>

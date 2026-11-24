@@ -37,6 +37,12 @@ export const staticRoutes: AppRouteRecordRaw[] = [
     meta: { title: 'menus.forgetPassword.title', isHideTab: true }
   },
   {
+    path: '/warframe/forum/detail/:id',
+    name: 'WarframeForumPublicDetail',
+    component: () => import('@views/warframe/forum/public-detail.vue'),
+    meta: { title: 'menus.warframe.forumDetail', isHideTab: true }
+  },
+  {
     path: '/403',
     name: 'Exception403',
     component: () => import('@views/exception/403/index.vue'),

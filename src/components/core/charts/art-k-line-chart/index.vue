@@ -10,7 +10,7 @@
 
 <script setup lang="ts">
   import type { EChartsOption } from '@/plugins/echarts'
-  import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
+  import { useChartOps, useChartColors, useChartComponent } from '@/hooks/core/useChart'
   import type { KLineChartProps } from '@/types/component/chart'
 
   defineOptions({ name: 'ArtKLineChart' })
@@ -20,7 +20,6 @@
     height: useChartOps().chartHeight,
     loading: false,
     isEmpty: false,
-    colors: () => useChartOps().colors,
 
     // 数据配置
     data: () => [],
@@ -28,6 +27,7 @@
     dataZoomStart: 0,
     dataZoomEnd: 100
   })
+  const chartColors = useChartColors(props)
 
   // 获取实际使用的颜色
   const getActualColors = () => {
@@ -35,8 +35,8 @@
     const defaultDownColor = '#8BD8FC'
 
     return {
-      upColor: props.colors?.[0] || defaultUpColor,
-      downColor: props.colors?.[1] || defaultDownColor
+      upColor: chartColors.value[0] || defaultUpColor,
+      downColor: chartColors.value[1] || defaultDownColor
     }
   }
 

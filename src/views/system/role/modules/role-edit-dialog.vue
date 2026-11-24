@@ -13,6 +13,15 @@
       <ElFormItem label="角色编码" prop="roleCode">
         <ElInput v-model="form.roleCode" placeholder="如：R_OPERATOR" />
       </ElFormItem>
+      <ElFormItem label="权限等级" prop="authorityLevel">
+        <ElInputNumber
+          v-model="form.authorityLevel"
+          :min="0"
+          :max="9999"
+          controls-position="right"
+          class="w-full"
+        />
+      </ElFormItem>
       <ElFormItem label="数据范围" prop="dataScope">
         <ElRadioGroup v-model="form.dataScope">
           <ElRadioButton value="ALL">全部数据</ElRadioButton>
@@ -74,7 +83,8 @@
     roleCode: '',
     description: '',
     enabled: true,
-    dataScope: 'SELF'
+    dataScope: 'SELF',
+    authorityLevel: undefined
   })
   const form = reactive<Api.SystemManage.RoleSaveRequest>(defaultForm())
   const rules: FormRules = {
@@ -103,7 +113,8 @@
             roleCode: props.roleData.roleCode,
             description: props.roleData.description,
             enabled: props.roleData.enabled,
-            dataScope: props.roleData.dataScope
+            dataScope: props.roleData.dataScope,
+            authorityLevel: props.roleData.authorityLevel
           }
         : {}
     )

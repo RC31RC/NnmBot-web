@@ -217,7 +217,7 @@
     tokenUrl: 'https://bots.qq.com/app/getAppAccessToken',
     apiBaseUrl: 'https://api.sgroup.qq.com',
     gatewayUrl: '',
-    intents: 100663296,
+    intents: 117440512,
     gatewayConnectTimeoutSeconds: 10,
     reconnectDelaySeconds: 5
   })
@@ -282,7 +282,7 @@
             tokenUrl: row.tokenUrl || 'https://bots.qq.com/app/getAppAccessToken',
             apiBaseUrl: row.apiBaseUrl || 'https://api.sgroup.qq.com',
             gatewayUrl: row.gatewayUrl || '',
-            intents: row.intents ?? 100663296,
+            intents: row.intents ?? 117440512,
             gatewayConnectTimeoutSeconds: row.gatewayConnectTimeoutSeconds ?? 10,
             reconnectDelaySeconds: row.reconnectDelaySeconds ?? 5
           }

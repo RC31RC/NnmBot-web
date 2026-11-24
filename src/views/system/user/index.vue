@@ -12,7 +12,7 @@
       </ArtTableHeader>
 
       <ArtTable
-        :loading="loading"
+        :loading="initialLoading"
         :data="data"
         :columns="columns"
         :pagination="pagination"
@@ -58,6 +58,7 @@
     columnChecks,
     data,
     loading,
+    initialLoading,
     pagination,
     getData,
     replaceSearchParams,
@@ -75,6 +76,14 @@
       },
       columnsFactory: () => [
         { type: 'index', width: 60, label: '序号' },
+        { prop: 'id', label: '用户 ID', width: 100 },
+        {
+          prop: 'avatar',
+          label: '头像',
+          minWidth: 180,
+          showOverflowTooltip: true,
+          formatter: (row) => row.avatar || '-'
+        },
         {
           prop: 'userName',
           label: '用户',
@@ -100,6 +109,7 @@
                 : '-'
             )
         },
+        { prop: 'userGender', label: '性别', width: 90 },
         { prop: 'userPhone', label: '手机号', minWidth: 130 },
         { prop: 'userEmail', label: '邮箱', minWidth: 180, showOverflowTooltip: true },
         {
@@ -111,7 +121,16 @@
               row.status === '1' ? '启用' : '禁用'
             )
         },
+        {
+          prop: 'manageable',
+          label: '可管理',
+          width: 100,
+          formatter: (row) => (row.manageable ? '是' : '否')
+        },
+        { prop: 'createBy', label: '创建人', width: 120 },
         { prop: 'createTime', label: '创建时间', width: 180 },
+        { prop: 'updateBy', label: '更新人', width: 120 },
+        { prop: 'updateTime', label: '更新时间', width: 180 },
         {
           prop: 'operation',
           label: '操作',
@@ -119,7 +138,7 @@
           fixed: 'right',
           formatter: (row) => {
             const actions = []
-            if (hasAuth('system:user:update')) {
+            if (hasAuth('system:user:update') && row.manageable) {
               actions.push(
                 h(ArtButtonTable, {
                   type: 'edit',
@@ -128,7 +147,7 @@
                 })
               )
             }
-            if (hasAuth('system:user:disable')) {
+            if (hasAuth('system:user:disable') && row.manageable) {
               const enabled = row.status === '1'
               actions.push(
                 h(ArtButtonTable, {

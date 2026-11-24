@@ -1,6 +1,11 @@
 <template>
   <div class="flex-cb mb-4 last:mb-2" :class="{ 'mobile-hide': config.mobileHide }">
-    <span class="text-sm">{{ config.label }}</span>
+    <span class="flex items-center gap-1 text-sm">
+      {{ config.label }}
+      <ElTooltip v-if="config.description" :content="config.description" placement="top">
+        <ArtSvgIcon icon="ri:question-line" class="cursor-help text-g-500" />
+      </ElTooltip>
+    </span>
 
     <!-- 开关类型 -->
     <ElSwitch v-if="config.type === 'switch'" :model-value="modelValue" @change="handleChange" />
@@ -40,6 +45,7 @@
   interface SettingItemConfig {
     key: string
     label: string
+    description?: string
     type: 'switch' | 'input-number' | 'select'
     handler: string
     mobileHide?: boolean

@@ -22,7 +22,7 @@
       </ArtTableHeader>
 
       <ArtTable
-        :loading="loading"
+        :loading="initialLoading"
         :data="data"
         :columns="columns"
         :pagination="pagination"
@@ -77,6 +77,7 @@
     columnChecks,
     data,
     loading,
+    initialLoading,
     pagination,
     getData,
     replaceSearchParams,
@@ -91,10 +92,12 @@
         current: 1,
         size: 20
       },
+      dataKey: 'roleId',
       columnsFactory: () => [
         { prop: 'roleId', label: '角色 ID', width: 100 },
         { prop: 'roleName', label: '角色名称', minWidth: 130 },
         { prop: 'roleCode', label: '角色编码', minWidth: 140 },
+        { prop: 'authorityLevel', label: '权限等级', width: 100 },
         {
           prop: 'dataScope',
           label: '数据范围',
@@ -119,6 +122,18 @@
               row.enabled ? '启用' : '禁用'
             )
         },
+        {
+          prop: 'manageable',
+          label: '可管理',
+          width: 100,
+          formatter: (row) => (row.manageable ? '是' : '否')
+        },
+        {
+          prop: 'assignable',
+          label: '可分配',
+          width: 100,
+          formatter: (row) => (row.assignable ? '是' : '否')
+        },
         { prop: 'createTime', label: '创建时间', width: 180 },
         {
           prop: 'operation',
@@ -127,21 +142,21 @@
           fixed: 'right',
           formatter: (row) => {
             const actions: ButtonMoreItem[] = []
-            if (hasAuth('system:role:assign')) {
+            if (hasAuth('system:role:assign') && row.manageable) {
               actions.push({
                 key: 'permission',
                 label: '菜单权限',
                 icon: 'ri:key-2-line'
               })
             }
-            if (hasAuth('system:role:update')) {
+            if (hasAuth('system:role:update') && row.manageable) {
               actions.push({
                 key: 'edit',
                 label: '编辑角色',
                 icon: 'ri:edit-2-line'
               })
             }
-            if (hasAuth('system:role:delete')) {
+            if (hasAuth('system:role:delete') && row.manageable) {
               actions.push({
                 key: 'delete',
                 label: '删除角色',

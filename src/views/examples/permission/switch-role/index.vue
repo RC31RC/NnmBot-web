@@ -178,7 +178,7 @@
       switching.value = true
 
       // 模拟登录请求
-      const { token, refreshToken } = await fetchLogin({
+      const { token } = await fetchLogin({
         userName: account.userName,
         password: account.password
       })
@@ -189,7 +189,7 @@
       }
 
       // 存储token和用户信息
-      userStore.setToken(token, refreshToken)
+      userStore.setToken(token)
       const userInfo = await fetchGetUserInfo()
       userStore.setUserInfo(userInfo)
 

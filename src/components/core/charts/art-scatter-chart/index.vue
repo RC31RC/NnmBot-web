@@ -12,7 +12,7 @@
 <script setup lang="ts">
   import type { EChartsOption } from '@/plugins/echarts'
   import { getCssVar } from '@/utils/ui'
-  import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
+  import { useChartOps, useChartColors, useChartComponent } from '@/hooks/core/useChart'
   import type { ScatterChartProps } from '@/types/component/chart'
 
   defineOptions({ name: 'ArtScatterChart' })
@@ -22,7 +22,6 @@
     height: useChartOps().chartHeight,
     loading: false,
     isEmpty: false,
-    colors: () => useChartOps().colors,
 
     // 数据配置
     data: () => [{ value: [0, 0] }, { value: [0, 0] }],
@@ -38,6 +37,7 @@
     showLegend: false,
     legendPosition: 'bottom'
   })
+  const chartColors = useChartColors(props)
 
   // 使用新的图表组件抽象
   const {
@@ -56,7 +56,7 @@
     },
     watchSources: [() => props.data, () => props.colors, () => props.symbolSize],
     generateOptions: (): EChartsOption => {
-      const computedColor = props.colors[0] || getCssVar('--el-color-primary')
+      const computedColor = chartColors.value[0] || getCssVar('--el-color-primary')
 
       return {
         grid: {

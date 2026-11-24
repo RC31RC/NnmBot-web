@@ -52,30 +52,29 @@
 import { echarts, type EChartsOption } from '@/plugins/echarts'
 import { storeToRefs } from 'pinia'
 import { useSettingStore } from '@/store/modules/setting'
-import { getCssVar } from '@/utils/ui'
+import { getCssVar, getLightColor } from '@/utils/ui'
 import type { BaseChartProps, ChartThemeConfig, UseChartOptions } from '@/types/component/chart'
 
 // 图表主题配置
-export const useChartOps = (): ChartThemeConfig => ({
-  /** */
+export const useChartOps = (
+  themeColor = getCssVar('--el-color-primary-light-1')
+): ChartThemeConfig => ({
   chartHeight: '16rem',
-  /** 字体大小 */
   fontSize: 13,
-  /** 字体颜色 */
   fontColor: '#999',
-  /** 主题颜色 */
-  themeColor: getCssVar('--el-color-primary-light-1'),
-  /** 颜色组 */
-  colors: [
-    getCssVar('--el-color-primary-light-1'),
-    '#4ABEFF',
-    '#EDF2FF',
-    '#14DEBA',
-    '#FFAF20',
-    '#FA8A6C',
-    '#FFAF20'
-  ]
+  themeColor,
+  colors: [themeColor, '#4ABEFF', '#EDF2FF', '#14DEBA', '#FFAF20', '#FA8A6C', '#FFAF20']
 })
+
+// 默认配色跟随主题，调用方显式传入的颜色沿用其配置。
+export function useChartColors(props: Pick<BaseChartProps, 'colors'>) {
+  const settingStore = useSettingStore()
+  return computed(() => {
+    if (props.colors) return props.colors
+    const themeColor = getLightColor(settingStore.systemThemeColor, 0.1, settingStore.isDark)
+    return useChartOps(themeColor).colors
+  })
+}
 
 // 常量定义
 const RESIZE_DELAYS = [50, 100, 200, 350] as const
@@ -650,6 +649,7 @@ export function useChartComponent<T extends BaseChartProps>(options: UseChartCom
 
   const chart = useChart(chartOptions)
   const { chartRef, initChart, isDark, emptyStateManager } = chart
+  const { systemThemeColor } = storeToRefs(useSettingStore())
 
   // 检查是否为空数据
   const isEmpty = computed(() => {
@@ -696,7 +696,7 @@ export function useChartComponent<T extends BaseChartProps>(options: UseChartCom
     }
 
     // 监听主题变化
-    const themeStopHandle = watch(isDark, () => {
+    const themeStopHandle = watch([isDark, systemThemeColor], () => {
       emptyStateManager.updateStyle()
       updateChart()
     })

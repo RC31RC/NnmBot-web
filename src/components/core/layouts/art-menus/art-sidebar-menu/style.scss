@@ -86,6 +86,25 @@
     }
   }
 
+  .dual-menu-left-light ul li > div.is-active::before {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    content: '';
+    background: var(--theme-color);
+  }
+
+  .dual-menu-left-dark ul li > div.is-active {
+    background: #27282d;
+
+    .art-svg-icon,
+    span {
+      color: #fff !important;
+    }
+  }
+
   .menu-left {
     position: relative;
     box-sizing: border-box;
@@ -134,6 +153,13 @@
         margin: auto;
         transition: all 0.3s;
       }
+    }
+
+    .dual-menu-pin-btn {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      z-index: 10;
     }
   }
 

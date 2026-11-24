@@ -69,6 +69,9 @@ let routeInitFailed = false
 // 路由初始化进行中标记，防止并发请求
 let routeInitInProgress = false
 
+// 延迟清理任务需要可取消，避免旧登出任务删除重新登录后注册的路由。
+let routeResetTimer: ReturnType<typeof setTimeout> | null = null
+
 /**
  * 获取 pendingLoading 状态
  */
@@ -96,6 +99,14 @@ export function getRouteInitFailed(): boolean {
 export function resetRouteInitState(): void {
   routeInitFailed = false
   routeInitInProgress = false
+}
+
+/**
+ * 登录前同步恢复干净的动态路由状态。
+ */
+export function prepareRouteInitialization(): void {
+  cancelRouteReset()
+  clearDynamicRouteState()
 }
 
 /**
@@ -382,17 +393,43 @@ async function fetchUserInfo(): Promise<void> {
  * 重置路由相关状态
  */
 export function resetRouterState(delay: number): void {
-  setTimeout(() => {
-    routeRegistry?.unregister()
-    IframeRouteManager.getInstance().clear()
+  cancelRouteReset()
 
-    const menuStore = useMenuStore()
-    menuStore.removeAllDynamicRoutes()
-    menuStore.setMenuList([])
+  if (delay <= 0) {
+    clearDynamicRouteState()
+    return
+  }
 
-    // 重置路由初始化状态，允许重新登录后再次初始化
-    resetRouteInitState()
+  routeResetTimer = setTimeout(() => {
+    routeResetTimer = null
+    clearDynamicRouteState()
   }, delay)
+}
+
+/**
+ * 清理动态路由、菜单和初始化状态。
+ */
+function clearDynamicRouteState(): void {
+  routeRegistry?.unregister()
+  IframeRouteManager.getInstance().clear()
+
+  const menuStore = useMenuStore()
+  menuStore.removeAllDynamicRoutes()
+  menuStore.setMenuList([])
+
+  resetRouteInitState()
+}
+
+/**
+ * 取消尚未执行的延迟路由清理。
+ */
+function cancelRouteReset(): void {
+  if (!routeResetTimer) {
+    return
+  }
+
+  clearTimeout(routeResetTimer)
+  routeResetTimer = null
 }
 
 /**

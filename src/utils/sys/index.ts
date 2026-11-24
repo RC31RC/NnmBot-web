@@ -4,3 +4,4 @@
 
 export * from './upgrade'
 export { default as mittBus } from './mittBus'
+export type { AdminTaskNotificationEvent, AdminTaskNotificationStatus } from './mittBus'

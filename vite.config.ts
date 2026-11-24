@@ -9,6 +9,7 @@ import AutoImport from 'unplugin-auto-import/vite'
 import ElementPlus from 'unplugin-element-plus/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import tailwindcss from '@tailwindcss/vite'
+import { createEmbeddedAppProxy } from './scripts/embedded-app-proxy'
 // import { visualizer } from 'rollup-plugin-visualizer'
 
 export default ({ mode }: { mode: string }) => {
@@ -26,6 +27,7 @@ export default ({ mode }: { mode: string }) => {
     base: VITE_BASE_URL,
     server: {
       port: Number(VITE_PORT),
+      strictPort: true,
       proxy: {
         '/api': {
           target: VITE_API_PROXY_URL,
@@ -87,6 +89,16 @@ export default ({ mode }: { mode: string }) => {
       // 按需定制主题配置
       ElementPlus({
         useSource: true
+      }),
+      createEmbeddedAppProxy({
+        name: 'SnowLuma',
+        port: 5098,
+        target: 'http://123.206.232.72:5099/'
+      }),
+      createEmbeddedAppProxy({
+        name: 'QQ web login',
+        port: 5899,
+        target: 'http://123.206.232.72:6081/'
       }),
       // 压缩
       viteCompression({

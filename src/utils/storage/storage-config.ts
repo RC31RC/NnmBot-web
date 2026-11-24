@@ -21,7 +21,7 @@
  * - 存储键的统一管理和规范
  *
  * 存储键格式：sys-v{version}-{storeId}
- * 例如：sys-v1.0.0-user, sys-v1.0.0-setting
+ * 例如：sys-user, sys-setting
  *
  * @module utils/storage/storage-config
  * @author Art Design Pro Team

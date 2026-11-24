@@ -62,7 +62,7 @@
                 :key="role.roleCode"
                 :value="role.roleCode"
                 :label="`${role.roleName}（${role.roleCode}）`"
-                :disabled="!role.enabled"
+                :disabled="!role.enabled || !role.assignable"
               />
             </ElSelect>
           </ElFormItem>
@@ -148,7 +148,7 @@
     roleLoading.value = true
     try {
       const response = await fetchGetRoleList({ current: 1, size: 100 })
-      roleList.value = response.records
+      roleList.value = response.records.filter((role) => role.assignable)
     } finally {
       roleLoading.value = false
     }

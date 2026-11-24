@@ -18,23 +18,12 @@
             @keyup.enter="handleSubmit"
             style="margin-top: 25px"
           >
-            <ElFormItem prop="account">
-              <ElSelect v-model="formData.account" @change="setupAccount">
-                <ElOption
-                  v-for="account in accounts"
-                  :key="account.key"
-                  :label="account.label"
-                  :value="account.key"
-                >
-                  <span>{{ account.label }}</span>
-                </ElOption>
-              </ElSelect>
-            </ElFormItem>
             <ElFormItem prop="username">
               <ElInput
                 class="custom-height"
                 :placeholder="$t('login.placeholder.username')"
                 v-model.trim="formData.username"
+                autocomplete="username"
               />
             </ElFormItem>
             <ElFormItem prop="password">
@@ -43,7 +32,7 @@
                 :placeholder="$t('login.placeholder.password')"
                 v-model.trim="formData.password"
                 type="password"
-                autocomplete="off"
+                autocomplete="current-password"
                 show-password
               />
             </ElFormItem>
@@ -115,6 +104,7 @@
   import { fetchLogin } from '@/api/auth'
   import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
   import { useSettingStore } from '@/store/modules/setting'
+  import { prepareRouteInitialization } from '@/router/guards/beforeEach'
 
   defineOptions({ name: 'Login' })
 
@@ -128,40 +118,6 @@
     formKey.value++
   })
 
-  type AccountKey = 'super' | 'admin' | 'user'
-
-  export interface Account {
-    key: AccountKey
-    label: string
-    userName: string
-    password: string
-    roles: string[]
-  }
-
-  const accounts = computed<Account[]>(() => [
-    {
-      key: 'super',
-      label: t('login.roles.super'),
-      userName: 'Super',
-      password: '123456',
-      roles: ['R_SUPER']
-    },
-    {
-      key: 'admin',
-      label: t('login.roles.admin'),
-      userName: 'Admin',
-      password: '123456',
-      roles: ['R_ADMIN']
-    },
-    {
-      key: 'user',
-      label: t('login.roles.user'),
-      userName: 'User',
-      password: '123456',
-      roles: ['R_USER']
-    }
-  ])
-
   const dragVerify = ref()
 
   const userStore = useUserStore()
@@ -174,7 +130,6 @@
   const formRef = ref<FormInstance>()
 
   const formData = reactive({
-    account: '',
     username: '',
     password: '',
     rememberPassword: true
@@ -186,18 +141,6 @@
   }))
 
   const loading = ref(false)
-
-  onMounted(() => {
-    setupAccount('super')
-  })
-
-  // 设置账号
-  const setupAccount = (key: AccountKey) => {
-    const selectedAccount = accounts.value.find((account: Account) => account.key === key)
-    formData.account = key
-    formData.username = selectedAccount?.userName ?? ''
-    formData.password = selectedAccount?.password ?? ''
-  }
 
   // 登录
   const handleSubmit = async () => {
@@ -214,12 +157,14 @@
         return
       }
 
+      // 每次认证都从干净的动态路由状态开始，避免上一次初始化失败影响重试。
+      prepareRouteInitialization()
       loading.value = true
 
       // 登录请求
       const { username, password } = formData
 
-      const { token, refreshToken } = await fetchLogin({
+      const { token } = await fetchLogin({
         userName: username,
         password
       })
@@ -230,12 +175,11 @@
       }
 
       // 存储 token 和登录状态
-      userStore.setToken(token, refreshToken)
+      userStore.setToken(token)
       userStore.setLoginStatus(true)
 
       // 等待权限菜单和动态路由初始化完成后再提示成功。
-      const redirect = route.query.redirect as string
-      const navigationFailure = await router.push(redirect || '/')
+      const navigationFailure = await router.push(resolveLoginRedirect(route.query.redirect))
 
       const currentRoute = router.currentRoute.value
       const isAuthRoute = currentRoute.path.startsWith('/auth/')
@@ -279,6 +223,21 @@
     dragVerify.value.reset()
   }
 
+  /**
+   * 异常页和认证页不能作为登录后的落点，否则会被误判为页面初始化失败。
+   */
+  const resolveLoginRedirect = (value: unknown): string => {
+    if (typeof value !== 'string') {
+      return '/'
+    }
+
+    const redirect = value.trim()
+    const isInternalPath = redirect.startsWith('/') && !redirect.startsWith('//')
+    const isInvalidTarget = /^\/(?:auth(?:\/|$)|403(?:\/|$)|404(?:\/|$)|500(?:\/|$))/.test(redirect)
+
+    return isInternalPath && !isInvalidTarget ? redirect : '/'
+  }
+
   // 登录成功提示
   const showLoginSuccessNotice = () => {
     setTimeout(() => {
@@ -295,10 +254,4 @@
 
 <style scoped>
   @import './style.css';
-</style>
-
-<style lang="scss" scoped>
-  :deep(.el-select__wrapper) {
-    height: 40px !important;
-  }
 </style>

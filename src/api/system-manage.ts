@@ -1,109 +1,112 @@
-import request from '@/utils/http'
+import request, { ADMIN_API_PREFIX } from '@/utils/http'
 import { AppRouteRecord } from '@/types/router'
 
 export function fetchGetUserList(params: Api.SystemManage.UserSearchParams) {
-  return request.get<Api.SystemManage.UserList>({
-    url: '/api/admin/v1/users',
-    params
+  return request.post<Api.SystemManage.UserList>({
+    url: `${ADMIN_API_PREFIX}/users/query`,
+    data: params
   })
 }
 
 export function fetchCreateUser(data: Api.SystemManage.UserSaveRequest) {
   return request.post<number>({
-    url: '/api/admin/v1/users',
+    url: `${ADMIN_API_PREFIX}/users`,
     data
   })
 }
 
 export function fetchUpdateUser(userId: number, data: Api.SystemManage.UserSaveRequest) {
-  return request.put<void>({
-    url: `/api/admin/v1/users/${userId}`,
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/users/${userId}/update`,
     data
   })
 }
 
 export function fetchUpdateUserStatus(userId: number, enabled: boolean) {
-  return request.put<void>({
-    url: `/api/admin/v1/users/${userId}/status`,
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/users/${userId}/status/update`,
     data: { enabled }
   })
 }
 
 export function fetchGetRoleList(params: Api.SystemManage.RoleSearchParams) {
-  return request.get<Api.SystemManage.RoleList>({
-    url: '/api/admin/v1/roles',
-    params
+  return request.post<Api.SystemManage.RoleList>({
+    url: `${ADMIN_API_PREFIX}/roles/query`,
+    data: params
   })
 }
 
 export function fetchCreateRole(data: Api.SystemManage.RoleSaveRequest) {
   return request.post<number>({
-    url: '/api/admin/v1/roles',
+    url: `${ADMIN_API_PREFIX}/roles`,
     data
   })
 }
 
 export function fetchUpdateRole(roleId: number, data: Api.SystemManage.RoleSaveRequest) {
-  return request.put<void>({
-    url: `/api/admin/v1/roles/${roleId}`,
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/roles/${roleId}/update`,
     data
   })
 }
 
 export function fetchDeleteRole(roleId: number) {
-  return request.del<void>({
-    url: `/api/admin/v1/roles/${roleId}`
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/roles/${roleId}/delete`
   })
 }
 
 export function fetchGetRoleGrants(roleId: number) {
-  return request.get<Api.SystemManage.RoleGrantResponse>({
-    url: `/api/admin/v1/roles/${roleId}/grants`
+  return request.post<Api.SystemManage.RoleGrantResponse>({
+    url: `${ADMIN_API_PREFIX}/roles/${roleId}/grants/query`,
+    data: {}
   })
 }
 
 export function fetchUpdateRoleGrants(roleId: number, data: Api.SystemManage.RoleGrantRequest) {
-  return request.put<void>({
-    url: `/api/admin/v1/roles/${roleId}/grants`,
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/roles/${roleId}/grants/update`,
     data
   })
 }
 
 export function fetchGetMenuList() {
-  return request.get<AppRouteRecord[]>({
-    url: '/api/admin/v1/menus'
+  return request.post<AppRouteRecord[]>({
+    url: `${ADMIN_API_PREFIX}/menus/query`,
+    data: {}
   })
 }
 
 export function fetchGetAllMenuList() {
-  return request.get<AppRouteRecord[]>({
-    url: '/api/admin/v1/menus/all'
+  return request.post<AppRouteRecord[]>({
+    url: `${ADMIN_API_PREFIX}/menus/all/query`,
+    data: {}
   })
 }
 
 export function fetchCreateMenu(data: Api.SystemManage.MenuSaveRequest) {
   return request.post<number>({
-    url: '/api/admin/v1/menus',
+    url: `${ADMIN_API_PREFIX}/menus`,
     data
   })
 }
 
 export function fetchUpdateMenu(menuId: number, data: Api.SystemManage.MenuSaveRequest) {
-  return request.put<void>({
-    url: `/api/admin/v1/menus/${menuId}`,
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/menus/${menuId}/update`,
     data
   })
 }
 
 export function fetchDeleteMenu(menuId: number) {
-  return request.del<void>({
-    url: `/api/admin/v1/menus/${menuId}`
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/menus/${menuId}/delete`
   })
 }
 
 export function fetchCreatePermission(data: Api.SystemManage.PermissionSaveRequest) {
   return request.post<number>({
-    url: '/api/admin/v1/permissions',
+    url: `${ADMIN_API_PREFIX}/permissions`,
     data
   })
 }
@@ -112,33 +115,34 @@ export function fetchUpdatePermission(
   permissionId: number,
   data: Api.SystemManage.PermissionSaveRequest
 ) {
-  return request.put<void>({
-    url: `/api/admin/v1/permissions/${permissionId}`,
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/permissions/${permissionId}/update`,
     data
   })
 }
 
 export function fetchDeletePermission(permissionId: number) {
-  return request.del<void>({
-    url: `/api/admin/v1/permissions/${permissionId}`
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/permissions/${permissionId}/delete`
   })
 }
 
 export function fetchGetOperationLogList(params: Api.SystemManage.OperationLogSearchParams) {
-  return request.get<Api.SystemManage.OperationLogList>({
-    url: '/api/admin/v1/operation-logs',
-    params
+  return request.post<Api.SystemManage.OperationLogList>({
+    url: `${ADMIN_API_PREFIX}/operation-logs/query`,
+    data: params
   })
 }
 
 export function fetchGetSessionList() {
-  return request.get<Api.SystemManage.SessionItem[]>({
-    url: '/api/admin/v1/sessions'
+  return request.post<Api.SystemManage.SessionItem[]>({
+    url: `${ADMIN_API_PREFIX}/sessions/query`,
+    data: {}
   })
 }
 
 export function fetchKickoutSession(token: string) {
-  return request.del<void>({
-    url: `/api/admin/v1/sessions/${encodeURIComponent(token)}`
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/sessions/${encodeURIComponent(token)}/delete`
   })
 }

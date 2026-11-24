@@ -100,7 +100,6 @@
   const changeThemeColor = (color: string) => {
     if (systemThemeColor.value === color) return
     settingStore.setElementTheme(color)
-    settingStore.reload()
   }
 </script>
 

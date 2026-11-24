@@ -20,6 +20,7 @@
   import { useI18n } from 'vue-i18n'
   import { MenuThemeEnum } from '@/enums/appEnum'
   import { useTheme } from '@/hooks/core/useTheme'
+  import { ElMessage } from 'element-plus'
 
   defineOptions({ name: 'SettingActions' })
 
@@ -65,6 +66,7 @@
     { comment: '菜单展开宽度', key: 'menuOpenWidth' },
     { comment: '菜单是否展开', key: 'menuOpen' },
     { comment: '双菜单是否显示文本', key: 'dualMenuShowText' },
+    { comment: '双栏菜单子菜单是否固定显示', key: 'dualMenuPinned' },
     { comment: '系统主题类型', key: 'systemThemeType', enumMap: ENUM_MAPS.systemTheme },
     { comment: '系统主题模式', key: 'systemThemeMode', enumMap: ENUM_MAPS.systemTheme },
     { comment: '菜单风格', key: 'menuThemeType', enumMap: ENUM_MAPS.menuTheme },
@@ -79,6 +81,7 @@
     { comment: '是否显示设置引导', key: 'showSettingGuide' },
     { comment: '是否显示节日文本', key: 'showFestivalText' },
     { comment: '是否显示水印', key: 'watermarkVisible' },
+    { comment: '移动端表格卡片模式', key: 'mobileTableCardMode' },
     { comment: '是否自动关闭', key: 'autoClose' },
     { comment: '是否唯一展开', key: 'uniqueOpened' },
     { comment: '是否色弱模式', key: 'colorWeak' },
@@ -172,6 +175,7 @@
       settingStore.setMenuOpenWidth(config.menuOpenWidth)
       settingStore.setMenuOpen(config.menuOpen)
       settingStore.setDualMenuShowText(config.dualMenuShowText)
+      settingStore.setDualMenuPinned(config.dualMenuPinned)
 
       // 主题相关 - 使用 switchThemeStyles 确保正确处理 AUTO 模式
       switchThemeStyles(config.systemThemeMode)
@@ -205,18 +209,15 @@
       settingStore.setWorkTab(config.showWorkTab)
       settingStore.setShowFestivalText(config.showFestivalText)
       settingStore.setWatermarkVisible(config.watermarkVisible)
+      settingStore.setMobileTableCardMode(config.mobileTableCardMode)
 
       // 功能设置
       toggleIfDifferent(settingStore.autoClose, config.autoClose, () => settingStore.setAutoClose())
-      toggleIfDifferent(settingStore.uniqueOpened, config.uniqueOpened, () =>
-        settingStore.setUniqueOpened()
-      )
+      settingStore.setUniqueOpened(config.uniqueOpened)
       toggleIfDifferent(settingStore.colorWeak, config.colorWeak, () => settingStore.setColorWeak())
 
       // 样式设置
-      toggleIfDifferent(settingStore.boxBorderMode, config.boxBorderMode, () =>
-        settingStore.setBorderMode()
-      )
+      settingStore.setBorderMode(config.boxBorderMode)
       settingStore.setPageTransition(config.pageTransition)
       settingStore.setTabStyle(config.tabStyle)
       settingStore.setCustomRadius(config.customRadius)

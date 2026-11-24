@@ -47,31 +47,13 @@ const fastEnterConfig: FastEnterConfig = {
       routeName: 'Chat'
     },
     {
-      name: '官方文档',
-      description: '使用指南与开发文档',
-      icon: 'ri:bill-line',
-      iconColor: '#ffb100',
-      enabled: true,
-      order: 5,
-      link: WEB_LINKS.DOCS
-    },
-    {
       name: '技术支持',
       description: '技术支持与问题反馈',
       icon: 'ri:user-location-line',
       iconColor: '#ff6b6b',
       enabled: true,
-      order: 6,
+      order: 5,
       link: WEB_LINKS.COMMUNITY
-    },
-    {
-      name: '更新日志',
-      description: '版本更新与变更记录',
-      icon: 'ri:gamepad-line',
-      iconColor: '#38C0FC',
-      enabled: true,
-      order: 7,
-      routeName: 'ChangeLog'
     },
     {
       name: '哔哩哔哩',
@@ -79,7 +61,7 @@ const fastEnterConfig: FastEnterConfig = {
       icon: 'ri:bilibili-line',
       iconColor: '#FB7299',
       enabled: true,
-      order: 8,
+      order: 6,
       link: WEB_LINKS.BILIBILI
     }
   ],

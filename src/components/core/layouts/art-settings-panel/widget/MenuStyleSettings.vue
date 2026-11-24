@@ -1,9 +1,10 @@
 <template>
   <SectionTitle :title="$t('setting.menu.title')" />
+  <p v-if="disabled" class="mb-3 text-xs text-g-600">{{ $t('setting.menu.unavailable') }}</p>
   <div class="setting-box-wrap">
     <div
       class="setting-item"
-      v-for="item in menuThemeList"
+      v-for="(item, index) in menuThemeList"
       :key="item.theme"
       @click="switchMenuStyles(item.theme)"
     >
@@ -14,8 +15,9 @@
           cursor: disabled ? 'no-drop' : 'pointer'
         }"
       >
-        <img :src="item.img" />
+        <img :src="item.img" :alt="$t(`setting.menu.list[${index}]`)" />
       </div>
+      <p class="name">{{ $t(`setting.menu.list[${index}]`) }}</p>
     </div>
   </div>
 </template>
@@ -30,13 +32,11 @@
   const settingStore = useSettingStore()
   const { menuThemeType, menuType, isDark } = storeToRefs(settingStore)
   const isTopMenu = computed(() => menuType.value === MenuTypeEnum.TOP)
-  const isDualMenu = computed(() => menuType.value === MenuTypeEnum.DUAL_MENU)
-
-  const disabled = computed(() => isTopMenu.value || isDualMenu.value || isDark.value)
+  const disabled = computed(() => isTopMenu.value || isDark.value)
 
   // 菜单样式切换
   const switchMenuStyles = (theme: MenuThemeEnum) => {
-    if (isDualMenu.value || isTopMenu.value || isDark.value) {
+    if (disabled.value) {
       return
     }
     settingStore.switchMenuStyles(theme)

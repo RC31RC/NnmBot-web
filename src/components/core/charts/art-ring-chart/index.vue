@@ -11,7 +11,7 @@
 
 <script setup lang="ts">
   import type { EChartsOption } from '@/plugins/echarts'
-  import { useChartOps, useChartComponent } from '@/hooks/core/useChart'
+  import { useChartOps, useChartColors, useChartComponent } from '@/hooks/core/useChart'
   import type { RingChartProps } from '@/types/component/chart'
 
   defineOptions({ name: 'ArtRingChart' })
@@ -21,7 +21,6 @@
     height: useChartOps().chartHeight,
     loading: false,
     isEmpty: false,
-    colors: () => useChartOps().colors,
 
     // 数据配置
     data: () => [],
@@ -35,6 +34,7 @@
     showLegend: false,
     legendPosition: 'right'
   })
+  const chartColors = useChartColors(props)
 
   // 使用新的图表组件抽象
   const { chartRef, isDark, getAnimationConfig, getTooltipStyle, getLegendStyle } =
@@ -103,7 +103,7 @@
                 smooth: true
               },
               data: props.data,
-              color: props.colors,
+              color: chartColors.value,
               ...getAnimationConfig(),
               animationType: 'expansion'
             }

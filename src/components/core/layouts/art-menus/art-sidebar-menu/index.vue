@@ -9,13 +9,21 @@
     <div
       v-if="isDualMenu"
       class="dual-menu-left"
+      :class="`dual-menu-left-${getMenuTheme.theme}`"
       :style="{ width: dualMenuShowText ? '80px' : '64px', background: getMenuTheme.background }"
+      @mouseenter="cancelDualSubmenuHide"
+      @mouseleave="scheduleDualSubmenuHide"
     >
       <ArtLogo class="logo" @click="navigateToHome" />
 
       <ElScrollbar style="height: calc(100% - 135px)">
         <ul>
-          <li v-for="menu in firstLevelMenus" :key="menu.path" @click="handleMenuJump(menu, true)">
+          <li
+            v-for="menu in firstLevelMenus"
+            :key="menu.path"
+            @mouseenter="handleFirstLevelHover(menu)"
+            @click="handleMenuJump(menu, true)"
+          >
             <ElTooltip
               class="box-item"
               effect="dark"
@@ -27,9 +35,7 @@
             >
               <div
                 :class="{
-                  'is-active': menu.meta.isFirstLevel
-                    ? menu.path === route.path
-                    : menu.path === firstLevelMenuPath
+                  'is-active': isCurrentFirstLevelMenu(menu)
                 }"
                 :style="{
                   height: dualMenuShowText ? '60px' : '46px'
@@ -39,10 +45,15 @@
                   class="menu-icon text-g-700 dark:text-g-800"
                   :icon="menu.meta.icon"
                   :style="{
-                    marginBottom: dualMenuShowText ? '5px' : '0'
+                    marginBottom: dualMenuShowText ? '5px' : '0',
+                    color: getMenuTheme.iconColor
                   }"
                 />
-                <span v-if="dualMenuShowText" class="text-md text-g-700">
+                <span
+                  v-if="dualMenuShowText"
+                  class="text-md"
+                  :style="{ color: getMenuTheme.textColor }"
+                >
                   {{ $t(menu.meta.title) }}
                 </span>
                 <div v-if="menu.meta.showBadge" class="art-badge art-badge-dual" />
@@ -61,13 +72,15 @@
 
     <!-- 左侧菜单 || 双列菜单（右侧） -->
     <div
-      v-show="menuList.length > 0"
+      v-show="menuList.length > 0 && (!isDualMenu || dualSubmenuVisible)"
       class="menu-left"
       :class="`menu-left-${getMenuTheme.theme} menu-left-${!menuOpen ? 'close' : 'open'}`"
       :style="{
         background: getMenuTheme.background,
         width: isDualMenuCollapsed ? MENU_CLOSE_WIDTH : undefined
       }"
+      @mouseenter="cancelDualSubmenuHide"
+      @mouseleave="scheduleDualSubmenuHide"
     >
       <!-- Logo、系统名称 -->
       <div
@@ -119,6 +132,19 @@
         />
       </div>
 
+      <div v-if="isDualMenu" class="dual-menu-pin-btn">
+        <ElTooltip
+          :content="$t(dualMenuPinned ? 'menu.unpinSubmenu' : 'menu.pinSubmenu')"
+          placement="right"
+        >
+          <ArtIconButton
+            :icon="dualMenuPinned ? 'ri:pushpin-fill' : 'ri:pushpin-line'"
+            :aria-label="$t(dualMenuPinned ? 'menu.unpinSubmenu' : 'menu.pinSubmenu')"
+            @click.stop="toggleDualMenuPinned"
+          />
+        </ElTooltip>
+      </div>
+
       <div
         class="menu-model"
         @click="toggleMenuVisibility"
@@ -141,6 +167,7 @@
   import SidebarSubmenu from './widget/SidebarSubmenu.vue'
   import { useCommon } from '@/hooks/core/useCommon'
   import { useWindowSize, useTimeoutFn } from '@vueuse/core'
+  import type { AppRouteRecord } from '@/types/router'
 
   defineOptions({ name: 'ArtSidebarMenu' })
 
@@ -152,13 +179,22 @@
   const router = useRouter()
   const settingStore = useSettingStore()
 
-  const { getMenuOpenWidth, menuType, uniqueOpened, dualMenuShowText, menuOpen, getMenuTheme } =
-    storeToRefs(settingStore)
+  const {
+    getMenuOpenWidth,
+    menuType,
+    uniqueOpened,
+    dualMenuShowText,
+    dualMenuPinned,
+    menuOpen,
+    getMenuTheme
+  } = storeToRefs(settingStore)
 
   // 组件内部状态
   const defaultOpenedMenus = ref<string[]>([])
   const isMobileMode = ref(false)
   const showMobileModal = ref(false)
+  const hoveredFirstLevelPath = ref<string>()
+  const dualSubmenuVisible = ref(true)
 
   // 使用 VueUse 的窗口尺寸监听
   const { width } = useWindowSize()
@@ -179,7 +215,6 @@
   const isMobileScreen = computed(() => width.value < MOBILE_BREAKPOINT)
 
   // 路由相关
-  const firstLevelMenuPath = computed(() => route.matched[0]?.path)
   const routerPath = computed(() => String(route.meta.activePath || route.path))
 
   // 菜单数据
@@ -187,13 +222,74 @@
     return useMenuStore().menuList.filter((menu) => !menu.meta.isHide)
   })
 
+  /**
+   * 标准化菜单路径，兼容后端菜单返回相对路径或尾部带斜杠的路径。
+   */
+  const normalizeMenuPath = (path?: string): string => {
+    if (!path) return ''
+    const normalizedPath = path.split(/[?#]/, 1)[0].replace(/\/+$/, '')
+    return normalizedPath || '/'
+  }
+
+  // 顶级菜单可以共用路径前缀，优先匹配菜单树中最具体的路径。
+  const matchingPathLength = (menu: AppRouteRecord, targetPath: string): number => {
+    const menuPath = normalizeMenuPath(menu.path)
+    const ownMatch =
+      menuPath === targetPath || (menuPath && targetPath.startsWith(`${menuPath}/`))
+        ? menuPath.length
+        : 0
+    return Math.max(
+      ownMatch,
+      ...(menu.children ?? []).map((child) => matchingPathLength(child, targetPath))
+    )
+  }
+
+  const findRouteGroup = (path: string) => {
+    const targetPath = normalizeMenuPath(path)
+    let group: AppRouteRecord | undefined
+    let longestMatch = 0
+    for (const menu of firstLevelMenus.value) {
+      const match = matchingPathLength(menu, targetPath)
+      if (match > longestMatch) {
+        group = menu
+        longestMatch = match
+      }
+    }
+    return group
+  }
+
+  const currentRouteGroup = computed(
+    () => findRouteGroup(routerPath.value) ?? findRouteGroup(route.path)
+  )
+
+  const currentDualMenu = computed(() => {
+    const activeMenu = firstLevelMenus.value.find(
+      (menu) => menu.path === hoveredFirstLevelPath.value
+    )
+
+    return activeMenu ?? currentRouteGroup.value
+  })
+
+  const dualSubmenuList = computed(() => {
+    return currentDualMenu.value?.children ?? []
+  })
+
+  const isCurrentFirstLevelMenu = (menu: AppRouteRecord): boolean => {
+    return currentDualMenu.value?.path === menu.path
+  }
+
   const menuList = computed(() => {
     const menuStore = useMenuStore()
     const allMenus = menuStore.menuList
 
-    // 如果不是顶部左侧菜单或双列菜单，直接返回完整菜单列表
+    // 左侧菜单直接展示完整菜单列表。
     if (!isTopLeftMenu.value && !isDualMenu.value) {
       return allMenus
+    }
+
+    // 双列菜单的右侧内容由当前悬浮或当前路由对应的一级菜单决定。
+    if (isDualMenu.value) {
+      return dualSubmenuList.value
     }
 
     // 处理 iframe 路径
@@ -206,10 +302,7 @@
       return []
     }
 
-    // 返回当前顶级路径对应的子菜单
-    const currentTopPath = `/${route.path.split('/')[1]}`
-    const currentMenu = allMenus.find((menu) => menu.path === currentTopPath)
-    return currentMenu?.children ?? []
+    return currentRouteGroup.value?.children ?? []
   })
 
   // 双列菜单收起时的滚动条样式
@@ -313,6 +406,37 @@
   const toggleDualMenuMode = (): void => {
     settingStore.setDualMenuShowText(!dualMenuShowText.value)
   }
+
+  const handleFirstLevelHover = (menu: AppRouteRecord): void => {
+    if (!isDualMenu.value || isMobileScreen.value) return
+    hoveredFirstLevelPath.value = menu.path
+    dualSubmenuVisible.value = true
+    cancelDualSubmenuHide()
+  }
+
+  const { start: scheduleDualSubmenuHide, stop: cancelDualSubmenuHide } = useTimeoutFn(
+    () => {
+      if (!dualMenuPinned.value && isDualMenu.value && !isMobileScreen.value) {
+        dualSubmenuVisible.value = false
+      }
+    },
+    220,
+    { immediate: false }
+  )
+
+  const toggleDualMenuPinned = (): void => {
+    settingStore.setDualMenuPinned(!dualMenuPinned.value)
+    dualSubmenuVisible.value = true
+    cancelDualSubmenuHide()
+  }
+
+  watch(
+    () => route.path,
+    () => {
+      hoveredFirstLevelPath.value = undefined
+      dualSubmenuVisible.value = true
+    }
+  )
 
   /**
    * 监听窗口尺寸变化，自动处理移动端菜单
