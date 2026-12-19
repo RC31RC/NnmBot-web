@@ -33,9 +33,14 @@
 
       <Teleport :to="tableControlsTarget ?? 'body'" :disabled="!tableControlsTarget">
         <ElDropdown v-if="shouldShow('size')" @command="handleTableSizeChange">
-          <div class="button">
+          <button
+            type="button"
+            class="button"
+            :title="t('table.density')"
+            :aria-label="t('table.density')"
+          >
             <ArtSvgIcon icon="ri:arrow-up-down-fill" />
-          </div>
+          </button>
           <template #dropdown>
             <ElDropdownMenu>
               <div
@@ -62,9 +67,14 @@
         <!-- 列设置 -->
         <ElPopover v-if="shouldShow('columns')" placement="bottom" trigger="click">
           <template #reference>
-            <div class="button">
+            <button
+              type="button"
+              class="button"
+              :title="t('table.columnSettings')"
+              :aria-label="t('table.columnSettings')"
+            >
               <ArtSvgIcon icon="ri:align-right" />
-            </div>
+            </button>
           </template>
           <div>
             <ElScrollbar max-height="380px">
@@ -138,6 +148,7 @@
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
   import { ElScrollbar } from 'element-plus'
+  import { getColumnVisibility } from '@/hooks/core/useTableColumns'
 
   defineOptions({ name: 'ArtTableHeader' })
 
@@ -184,17 +195,6 @@
     (e: 'search'): void
     (e: 'update:showSearchBar', value: boolean): void
   }>()
-
-  /**
-   * 获取列的显示状态
-   * 优先使用 visible 字段，如果不存在则使用 checked 字段
-   */
-  const getColumnVisibility = (col: ColumnOption): boolean => {
-    if (col.visible !== undefined) {
-      return col.visible
-    }
-    return col.checked ?? true
-  }
 
   /**
    * 更新列的显示状态

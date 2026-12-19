@@ -21,7 +21,11 @@
     <div v-if="!isLock">
       <ElDialog v-model="visible" :width="370" :show-close="false" @open="handleDialogOpen">
         <div class="flex-c flex-col">
-          <img class="w-16 h-16 rounded-full" src="@imgs/user/avatar.webp" alt="用户头像" />
+          <img
+            class="w-16 h-16 rounded-full"
+            :src="userInfo.avatar || fallbackAvatar"
+            alt="用户头像"
+          />
           <div class="mt-7.5 mb-3.5 text-base font-medium">{{ userInfo.userName }}</div>
           <ElForm
             ref="formRef"
@@ -59,7 +63,11 @@
     <!-- 解锁界面 -->
     <div v-else class="unlock-content">
       <div class="flex-c flex-col w-80">
-        <img class="w-16 h-16 mt-5 rounded-full" src="@imgs/user/avatar.webp" alt="用户头像" />
+        <img
+          class="w-16 h-16 mt-5 rounded-full"
+          :src="userInfo.avatar || fallbackAvatar"
+          alt="用户头像"
+        />
         <div class="mt-3 mb-3.5 text-base font-medium">
           {{ userInfo.userName }}
         </div>
@@ -111,8 +119,10 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import CryptoJS from 'crypto-js'
+  import { signOut } from '@/api/auth'
   import { useUserStore } from '@/store/modules/user'
   import { mittBus } from '@/utils/sys'
+  import fallbackAvatar from '@imgs/user/avatar.webp'
 
   // 国际化
   const { t } = useI18n()
@@ -304,10 +314,24 @@
       }
     }
 
-    // 仅在桌面端启用开发者工具检测
-    if (!isMobile()) {
-      devToolsInterval = setInterval(checkDevTools, 500)
+    const stopDevToolsCheck = () => {
+      if (devToolsInterval === null) return
+      clearInterval(devToolsInterval)
+      devToolsInterval = null
     }
+    const stopLockWatcher = watch(
+      isLock,
+      (locked) => {
+        if (locked && !isMobile()) {
+          checkDevTools()
+          devToolsInterval = setInterval(checkDevTools, 500)
+        } else {
+          stopDevToolsCheck()
+          devtools.open = false
+        }
+      },
+      { immediate: true }
+    )
 
     // 返回清理函数
     return () => {
@@ -315,9 +339,8 @@
       document.removeEventListener('keydown', handleKeyDown, true)
       document.removeEventListener('selectstart', handleSelectStart, true)
       document.removeEventListener('dragstart', handleDragStart, true)
-      if (devToolsInterval) {
-        clearInterval(devToolsInterval)
-      }
+      stopLockWatcher()
+      stopDevToolsCheck()
     }
   }
 
@@ -400,7 +423,7 @@
   }
 
   const toLogin = () => {
-    userStore.logOut()
+    signOut()
   }
 
   const openLockScreen = () => {
@@ -440,6 +463,7 @@
   })
 
   onUnmounted(() => {
+    mittBus.off('openLockScreen', openLockScreen)
     document.removeEventListener('keydown', handleKeydown)
     document.body.style.overflow = 'auto'
     // 清理禁用开发者工具的事件监听器

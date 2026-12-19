@@ -22,14 +22,7 @@
         </header>
         <div v-if="records(entry.prices).length" class="steel-prices">
           <span class="steel-reward-meta">兑换价格</span>
-          <span
-            v-for="(price, priceIndex) in records(entry.prices)"
-            :key="String(price.itemKey ?? priceIndex)"
-            class="steel-price"
-          >
-            <WorldItemImage :src="price.imageUrl" class="steel-currency-image" />
-            {{ price.count }} {{ text(price.name) }}
-          </span>
+          <WorldPrices :value="entry.prices" />
         </div>
         <p v-else-if="text(entry.price)" class="steel-reward-meta">
           兑换价格 {{ text(entry.price) }}
@@ -43,7 +36,7 @@
         </p>
         <footer v-if="worldExpiry(entry)" class="steel-reward-footer">
           <span>结束 {{ formatWorldTimestamp(worldExpiry(entry)) }}</span>
-          <span>剩余 <WorldCountdown :expiry="worldExpiry(entry)" :now-ms="nowMs" /></span>
+          <span>剩余 <WorldCountdown :expiry="worldExpiry(entry)" /></span>
         </footer>
       </ArtRecordCard>
     </div>
@@ -69,14 +62,7 @@
               </ElTag>
             </div>
             <div class="steel-rotation-prices">
-              <span
-                v-for="(price, index) in records(item.prices)"
-                :key="String(price.itemKey ?? index)"
-                class="steel-price steel-reward-meta"
-              >
-                <WorldItemImage :src="price.imageUrl" class="steel-currency-image" />
-                {{ price.count }} {{ text(price.name) }}
-              </span>
+              <WorldPrices :value="item.prices" />
               <span v-if="positive(item.count) > 1" class="steel-reward-meta">
                 每次兑换 {{ item.count }} 件
               </span>
@@ -93,10 +79,11 @@
   import ArtRecordCard from '@/components/core/cards/art-record-card/index.vue'
   import WorldCountdown from './world-countdown.vue'
   import WorldItemImage from './world-item-image.vue'
+  import WorldPrices from './world-prices.vue'
   import { formatWorldTimestamp, worldExpiry } from './use-world-clock'
 
   defineOptions({ name: 'WorldStateSteelRewards' })
-  const props = defineProps<{ entries: Record<string, unknown>[]; nowMs: number }>()
+  const props = defineProps<{ entries: Record<string, unknown>[] }>()
   const records = (value: unknown) =>
     Array.isArray(value)
       ? value.filter(
@@ -135,8 +122,7 @@
   .steel-reward-header,
   .steel-reward-footer,
   .steel-quantity,
-  .steel-prices,
-  .steel-price {
+  .steel-prices {
     display: flex;
     gap: 8px 12px;
     align-items: center;
@@ -168,12 +154,6 @@
     flex: 0 0 48px;
     width: 48px;
     height: 48px;
-  }
-
-  .steel-currency-image {
-    flex: 0 0 22px;
-    width: 22px;
-    height: 22px;
   }
 
   .steel-rotation ol {

@@ -434,21 +434,17 @@ export const useWorktabStore = defineStore(
      */
     const validateWorktabs = (routerInstance: Router): void => {
       try {
-        // 动态路由校验：优先使用路由 name 判断有效性；否则用 resolve 匹配参数化路径
         const isTabRouteValid = (tab: Partial<WorkTab>): boolean => {
           try {
-            if (tab.name) {
-              const routes = routerInstance.getRoutes()
-              if (routes.some((r) => r.name === tab.name)) return true
-            }
             if (tab.path) {
               const resolved = routerInstance.resolve({
                 path: tab.path,
                 query: (tab.query as LocationQueryRaw) || undefined
               })
-              return resolved.matched.length > 0
+              // 已下线的地址会命中 404，也需要从历史标签页清理。
+              return resolved.matched.length > 0 && resolved.name !== 'Exception404'
             }
-            return false
+            return !!tab.name && routerInstance.hasRoute(tab.name)
           } catch {
             return false
           }

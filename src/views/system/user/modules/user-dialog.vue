@@ -6,7 +6,13 @@
     align-center
     @closed="resetForm"
   >
-    <ElForm ref="formRef" :model="formData" :rules="rules" label-width="88px">
+    <ElForm
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      label-width="88px"
+      class="max-h-[65vh] overflow-y-auto pr-2"
+    >
       <ElRow :gutter="16">
         <ElCol :span="12">
           <ElFormItem label="用户名" prop="userName">
@@ -45,6 +51,16 @@
         <ElCol :span="12">
           <ElFormItem label="邮箱" prop="userEmail">
             <ElInput v-model="formData.userEmail" placeholder="请输入邮箱" />
+          </ElFormItem>
+        </ElCol>
+        <ElCol :span="12">
+          <ElFormItem label="QQ 号" prop="qqNumber">
+            <ElInput
+              v-model.trim="formData.qqNumber"
+              inputmode="numeric"
+              maxlength="20"
+              clearable
+            />
           </ElFormItem>
         </ElCol>
         <ElCol :span="24">
@@ -116,7 +132,7 @@
     userPhone: '',
     userEmail: '',
     userGender: '未知',
-    avatar: '',
+    qqNumber: '',
     enabled: true,
     roleCodes: []
   })
@@ -141,6 +157,9 @@
     ],
     password: [{ validator: validatePassword, trigger: 'blur' }],
     userEmail: [{ type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }],
+    qqNumber: [
+      { pattern: /^(?:[0-9]{5,20})?$/, message: '请输入 5 至 20 位数字', trigger: 'blur' }
+    ],
     roleCodes: [{ required: true, message: '请选择角色', trigger: 'change' }]
   }
 
@@ -166,7 +185,7 @@
             userPhone: row.userPhone || '',
             userEmail: row.userEmail || '',
             userGender: row.userGender || '未知',
-            avatar: row.avatar || '',
+            qqNumber: row.qqNumber ?? '',
             enabled: row.status === '1',
             roleCodes: row.userRoles || []
           }

@@ -35,19 +35,7 @@
           class="world-entry-product-image"
         />
         <span>{{ displayProduct(product) }}</span>
-        <small v-if="product.ducats" class="text-g-500">{{ product.ducats }} 杜卡特</small>
-        <small v-if="product.credits" class="text-g-500 world-entry-amount">
-          <WorldItemImage :src="product.creditsImageUrl" />
-          {{ product.credits }} 现金
-        </small>
-        <small v-if="product.ayaPrice" class="text-g-500 world-entry-amount">
-          <WorldItemImage :src="product.ayaImageUrl" class="world-item-image--currency" />
-          <span>{{ product.ayaPrice }} 阿耶精华</span>
-        </small>
-        <small v-if="product.regalAyaPrice" class="text-g-500 world-entry-amount">
-          <WorldItemImage :src="product.regalAyaImageUrl" class="world-item-image--currency" />
-          <span>{{ product.regalAyaPrice }} 御品阿耶精华</span>
-        </small>
+        <WorldPrices v-if="product.prices" :value="product.prices" />
       </span>
     </div>
     <div v-if="!expanded && steelPathRewards.length" class="world-entry-preview">
@@ -68,6 +56,30 @@
         <span v-if="condition.description"> — {{ condition.description }}</span>
       </p>
     </div>
+    <div v-if="researchMissions.length" class="world-entry-research">
+      <div
+        v-for="(mission, index) in researchMissions"
+        :key="index"
+        class="world-entry-restrictions"
+      >
+        <strong>{{ displayField(mission.missionType) }}</strong>
+        <span v-if="mission.faction"> · {{ displayField(mission.faction) }}</span>
+        <p v-if="mission.missionDescription">{{ displayField(mission.missionDescription) }}</p>
+        <p v-if="mission.deviation">
+          <b>{{ displayField(mission.deviation) }}</b>
+          <span v-if="mission.deviationDescription">
+            — {{ displayField(mission.deviationDescription) }}</span
+          >
+        </p>
+        <div v-if="mission.risks.length">
+          <p class="text-g-600">风险条件</p>
+          <p v-for="(risk, riskIndex) in mission.risks" :key="riskIndex">
+            <b>{{ displayField(risk.name) }}</b>
+            <span v-if="risk.description"> — {{ displayField(risk.description) }}</span>
+          </p>
+        </div>
+      </div>
+    </div>
     <template v-if="!expanded">
       <p
         v-for="detail in additionalDescriptions"
@@ -78,7 +90,7 @@
       </p>
     </template>
     <div v-if="expanded" class="world-entry-detail">
-      <WorldDataValue :value="entry" :now-ms="nowMs" :hidden-keys="expandedHiddenKeys" />
+      <WorldDataValue :value="entry" :hidden-keys="expandedHiddenKeys" />
     </div>
     <div v-else class="world-entry-fields">
       <div v-for="[key, value] in visibleFields" :key="key">
@@ -87,13 +99,15 @@
           <WorldItemImage
             v-if="['credits', 'rewardCredits'].includes(key)"
             :src="entry.creditsImageUrl"
+            backdrop
           />
           <span>{{ displayField(value) }}</span>
         </strong>
       </div>
     </div>
+    <WorldPrices v-if="!expanded && entry.prices" :value="entry.prices" />
     <footer class="world-entry-footer">
-      <span v-if="expiry">剩余 <WorldCountdown :expiry="expiry" :now-ms="nowMs" /></span>
+      <span v-if="expiry">剩余 <WorldCountdown :expiry="expiry" /></span>
       <span v-else class="text-g-500">当前快照</span>
       <ElButton v-if="!expanded" link type="primary" @click="detailOpen = true">查看详情</ElButton>
     </footer>
@@ -105,11 +119,7 @@
       append-to-body
     >
       <ElScrollbar max-height="65vh">
-        <WorldDataValue
-          :value="entry"
-          :now-ms="nowMs"
-          :hidden-keys="alertRewardRedundant ? ['reward'] : []"
-        />
+        <WorldDataValue :value="entry" :hidden-keys="alertRewardRedundant ? ['reward'] : []" />
       </ElScrollbar>
     </ElDialog>
   </ArtRecordCard>
@@ -121,13 +131,18 @@
   import WorldCountdown from './world-countdown.vue'
   import WorldItemImage from './world-item-image.vue'
   import WorldDataValue from './world-data-value.vue'
-  import { formatWorldData, isWorldDisplayIdentifier, labelForWorldData } from './world-data-fields'
+  import WorldPrices from './world-prices.vue'
+  import {
+    formatWorldData,
+    isWorldDisplayIdentifier,
+    isWorldPriceAmountField,
+    labelForWorldData
+  } from './world-data-fields'
   import { worldExpiry } from './use-world-clock'
 
   defineOptions({ name: 'WorldStateEntryCard' })
   const props = defineProps<{
     entry: Record<string, unknown>
-    nowMs: number
     sectionKey: string
     sectionTitle: string
     expanded?: boolean
@@ -172,6 +187,7 @@
   const description = computed(() => {
     const value =
       text('description') ||
+      text('typeDescription') ||
       text('challengeDescription') ||
       text('deviationDescription') ||
       text('missionTypeDescription') ||
@@ -237,11 +253,38 @@
         )
       : []
   )
+  const researchMissions = computed(() => {
+    if (!['deep-archimedeas', 'hex-archimedeas'].includes(props.sectionKey)) return []
+    const missions = props.entry.missions
+    if (!Array.isArray(missions)) return []
+    return missions
+      .filter(
+        (mission): mission is Record<string, unknown> =>
+          mission !== null && typeof mission === 'object' && !Array.isArray(mission)
+      )
+      .map((mission) => {
+        const missionDescription = mission.missionTypeDescription || mission.description
+        return {
+          missionType: mission.missionType,
+          faction: mission.faction,
+          deviation: mission.deviation,
+          deviationDescription: mission.deviationDescription,
+          missionDescription:
+            missionDescription === mission.deviationDescription ? null : missionDescription,
+          risks: Array.isArray(mission.riskDetails)
+            ? (mission.riskDetails as { name: string; description?: string }[])
+            : (Array.isArray(mission.risks) ? mission.risks : []).map((name: unknown) => ({
+                name,
+                description: undefined
+              }))
+        }
+      })
+  })
   const expandedHiddenKeys = computed(() => [
     'imageUrl',
     'iconUrl',
     'description',
-    ...(syndicateMissions.value.length ? ['missions'] : []),
+    ...(syndicateMissions.value.length || researchMissions.value.length ? ['missions'] : []),
     ...(personalModifierDetails.value.length
       ? ['personalModifiers', 'personalModifiersDescriptions', 'personalModifierDetails']
       : []),
@@ -275,6 +318,7 @@
         }
       }
       for (const key of ['missions', 'jobs', 'challenges', 'variants']) {
+        if (key === 'missions' && researchMissions.value.length) continue
         visit(record[key], depth + 1)
       }
     }
@@ -306,11 +350,16 @@
         !(key === 'reward' && alertRewardRedundant.value) &&
         !key.endsWith('Description') &&
         !isWorldDisplayIdentifier(key) &&
+        !isWorldPriceAmountField(key, props.entry.prices) &&
         value !== null &&
         value !== '' &&
         typeof value !== 'object' &&
         !['title', 'name', 'value'].includes(key)
     )
+    if (props.sectionKey === 'flash-sales') {
+      const displayOrder = ['discount', 'expiry']
+      return displayOrder.flatMap((key) => fields.filter(([field]) => key === field))
+    }
     if (props.sectionTitle === '警报') {
       // 现金奖励不能被通用卡片的五字段上限挤出。
       const credits = fields.find(([key]) => key === 'rewardCredits')
@@ -349,6 +398,11 @@
   .world-entry-restrictions p {
     margin: 4px 0 0;
     overflow-wrap: anywhere;
+  }
+
+  .world-entry-research {
+    display: grid;
+    gap: 8px;
   }
 
   .world-entry-preview {

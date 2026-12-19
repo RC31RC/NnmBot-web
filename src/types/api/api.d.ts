@@ -71,6 +71,7 @@ declare namespace Api {
     /** 登录响应 */
     interface LoginResponse {
       token: string
+      expiresInSeconds: number
     }
 
     /** 用户信息 */
@@ -86,19 +87,39 @@ declare namespace Api {
 
   /** 系统管理类型 */
   namespace SystemManage {
+    interface UserProfileFields {
+      nickName: string
+      email: string
+      phone: string
+      gender: string
+      avatar: string
+      cardBackground: string
+    }
+
+    interface UserProfile {
+      username: string
+      avatar: string | null
+      cardBackground: string | null
+      nickName: string | null
+      email: string | null
+      phone: string | null
+      gender: string | null
+      qqNumber: string | null
+    }
+
     /** 用户列表 */
     type UserList = Api.Common.PaginatedResponse<UserListItem>
 
     /** 用户列表项 */
     interface UserListItem {
       id: number
-      avatar: string
       status: string
       userName: string
       userGender: string
       nickName: string
       userPhone: string
       userEmail: string
+      qqNumber: string | null
       userRoles: string[]
       manageable: boolean
       createBy: string
@@ -115,7 +136,7 @@ declare namespace Api {
       userPhone?: string
       userEmail?: string
       userGender?: string
-      avatar?: string
+      qqNumber?: string
       enabled: boolean
       roleCodes: string[]
     }
@@ -326,7 +347,7 @@ declare namespace Api {
       interaction: InteractionPolicy
       overrides: PresentationOverride[]
     }
-    type BotCommandGroupRole = 'OWNER' | 'ADMIN'
+    type BotCommandGroupRole = 'OWNER' | 'ADMIN' | 'MEMBER'
     type CommandBoundaryPolicy = 'WHITESPACE_REQUIRED' | 'CJK_OR_WHITESPACE' | 'NONE'
 
     interface BotCommandTrigger {
@@ -343,13 +364,14 @@ declare namespace Api {
       description: string
       matchType: 'EXACT' | 'PREFIX'
       enabled: boolean
-      showInHelp: boolean
       triggers: BotCommandTrigger[]
       cooldownSeconds: number
       mentionInvoker: boolean
       permissionOverride: string
+      systemRoles: { id: number; name: string | null; enabled: boolean }[]
       groupRoleRequired?: BotCommandGroupRole
-      templateId?: number | null
+      memberRecordRequired: boolean
+      templateScenes: { code: string; label: string }[]
       createdAt?: string
       updatedAt?: string
     }
@@ -359,13 +381,12 @@ declare namespace Api {
       gameCode?: string
       description?: string
       enabled: boolean
-      showInHelp: boolean
       triggers: BotCommandTrigger[]
       cooldownSeconds: number
       mentionInvoker: boolean
       permissionOverride?: string
       groupRoleRequired?: BotCommandGroupRole
-      templateId?: number | null
+      memberRecordRequired: boolean
     }
 
     interface BotCommandCost {
@@ -385,7 +406,6 @@ declare namespace Api {
 
     interface BotCommandRole {
       roleId: number
-      roleCode: string
       roleName: string
       enabled: boolean
       assigned: boolean
@@ -401,7 +421,6 @@ declare namespace Api {
 
     interface BotRobotRole {
       id: number
-      code: string
       name: string
       description?: string
       enabled: boolean
@@ -420,7 +439,6 @@ declare namespace Api {
     }
 
     interface BotRobotRoleSaveRequest {
-      code: string
       name: string
       description?: string
       enabled: boolean
@@ -432,53 +450,56 @@ declare namespace Api {
       roleIds: number[]
     }
 
-    interface BotTemplate {
+    interface BotTemplateThemeSaveRequest {
+      name: string
+      description: string
+    }
+
+    interface BotTemplateTheme extends BotTemplateThemeSaveRequest {
       id: number
+      defaultTheme: boolean
+      groupCount: number
+    }
+
+    interface BotTemplateThemeTemplates {
+      theme: BotTemplateTheme
+      templates: BotTemplate[]
+    }
+
+    interface BotTemplateAsset {
+      id: string
+      uri: string
+      size: number
+    }
+
+    interface BotTemplateSaveRequest {
+      themeId: number
       templateCode: string
       name: string
       commandId?: number | null
-      sortOrder: number
+      scene?: string | null
       htmlContent: string
       enabled: boolean
-      functionDescription: boolean
-      commandCount: number
+    }
+
+    interface BotTemplate extends BotTemplateSaveRequest {
+      id: number
       createdAt: string
       updatedAt: string
     }
 
-    interface BotTemplateSaveRequest {
-      templateCode: string
-      name: string
-      commandId?: number | null
-      sortOrder?: number
-      htmlContent: string
-      enabled: boolean
-      functionDescription: boolean
-    }
-
-    interface BotGroupConversation {
+    interface BotGroup {
+      id: number
       oneBotGroupId?: string
       qqOfficialGroupOpenid?: string
-      qqOfficialBotInstanceId?: number
-    }
-
-    interface BotGroup extends BotGroupConversation {
-      id: number
-      code: string
       name: string
       description?: string
+      templateThemeId: number
       enabled: boolean
       memberCount: number
       bots: BotGroupBot[]
       createdAt: string
       updatedAt: string
-    }
-
-    interface BotGroupMemberRefresh {
-      completeBindings: number
-      partialBindings: number
-      unavailableBindings: number
-      observedMembers: number
     }
 
     interface BotGroupBot {
@@ -587,6 +608,7 @@ declare namespace Api {
         part: number
         blocks: string[]
         text: string
+        markdown: string | null
         actions: {
           label: string
           value: string
@@ -640,25 +662,21 @@ declare namespace Api {
       }[]
     }
 
-    interface BotGroupCreateRequest extends BotGroupConversation {
-      code: string
+    interface BotGroupCreateRequest {
+      oneBotGroupId?: string
+      templateThemeId: number
       name: string
       description?: string
       enabled: boolean
-      binding?: BotGroupBotSaveRequest
     }
 
-    interface BotGroupUpdateRequest extends BotGroupConversation {
-      name: string
-      description?: string
-      enabled: boolean
+    interface BotGroupUpdateRequest extends BotGroupCreateRequest {
       confirmationToken?: string
     }
 
     interface BotGroupBotSaveRequest {
       botInstanceId: number
       enabled: boolean
-      syncMembers?: boolean
       confirmationToken?: string
     }
 
@@ -666,10 +684,7 @@ declare namespace Api {
       id: number
       qqId?: string
       memberOpenid?: string
-      kookId?: string
       qqBoundAt?: string
-      displayName?: string
-      memberRole: BotScopeMemberRole
       enabled: boolean
       points: number
       totalEarned: number
@@ -677,8 +692,6 @@ declare namespace Api {
     }
 
     interface BotGroupMemberUpdateRequest {
-      displayName?: string
-      memberRole: BotScopeMemberRole
       enabled: boolean
     }
 
@@ -1385,6 +1398,13 @@ declare namespace Api {
       size: number
     }
 
+    interface WorldPriceVO {
+      currencyKey: string
+      amount: number
+      iconUrl?: string
+      displayText: string
+    }
+
     interface WorldStateManagementVO {
       available: boolean
       source?: string
@@ -1431,6 +1451,14 @@ declare namespace Api {
       parsedModel: Record<string, unknown>
       projectionModel: Record<string, unknown>
       pendingResolutions: WorldStateResolutionVO[]
+    }
+
+    interface MemberSubscriptionTopicVO {
+      type: string
+      label: string
+      filterable: boolean
+      conditionRequired: boolean
+      defaultBonus?: string | null
     }
 
     interface MemberSubscriptionVO {

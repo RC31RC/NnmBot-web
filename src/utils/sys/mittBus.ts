@@ -81,6 +81,7 @@ type Events = {
   openLockScreen: void
   // 管理端长任务的进度和结果
   adminTaskEvent: AdminTaskNotificationEvent
+  botTemplateThemeDeleted: void
   communityPreviewHandled: string
   officialPreviewHandled: string
 }

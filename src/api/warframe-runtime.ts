@@ -36,14 +36,34 @@ export interface RivenWeeklyManagementVO extends RuntimeSnapshotVO {
   platform: string
 }
 const base = `${ADMIN_API_PREFIX}/warframe/runtime`
-export const queryArbitration = (data: ArbitrationQuery) =>
-  request.post<ArbitrationManagementVO>({ url: `${base}/arbitration/query`, data })
-export const queryRivenWeekly = (data: RivenWeeklyQuery) =>
-  request.post<RivenWeeklyManagementVO>({ url: `${base}/riven-weekly/query`, data })
-export const queryKuvaMissions = (data: RuntimeDataQuery) =>
-  request.post<KuvaMissionManagementVO>({ url: `${base}/kuva-missions/query`, data })
-export const querySteelIncursions = (data: ArbitrationQuery) =>
-  request.post<SteelIncursionManagementVO>({ url: `${base}/steel-incursions/query`, data })
+export const queryArbitration = (data: ArbitrationQuery, signal?: AbortSignal) =>
+  request.post<ArbitrationManagementVO>({
+    url: `${base}/arbitration/query`,
+    data,
+    signal,
+    showErrorMessage: false
+  })
+export const queryRivenWeekly = (data: RivenWeeklyQuery, signal?: AbortSignal) =>
+  request.post<RivenWeeklyManagementVO>({
+    url: `${base}/riven-weekly/query`,
+    data,
+    signal,
+    showErrorMessage: false
+  })
+export const queryKuvaMissions = (data: RuntimeDataQuery, signal?: AbortSignal) =>
+  request.post<KuvaMissionManagementVO>({
+    url: `${base}/kuva-missions/query`,
+    data,
+    signal,
+    showErrorMessage: false
+  })
+export const querySteelIncursions = (data: ArbitrationQuery, signal?: AbortSignal) =>
+  request.post<SteelIncursionManagementVO>({
+    url: `${base}/steel-incursions/query`,
+    data,
+    signal,
+    showErrorMessage: false
+  })
 export const queryWorldStateFields = () =>
   request.post<Api.Warframe.WorldStateFieldInspectionVO>({
     url: `${ADMIN_API_PREFIX}/warframe/world-state/fields/query`,
@@ -63,9 +83,10 @@ export interface VendorWeapon {
   key: string
   name: string
   imageUrl?: string
-  price?: string
+  prices: Api.Warframe.WorldPriceVO[]
   element?: string
   bonusPercent?: number
+  bonusSource?: string
 }
 
 export interface WeaponVendorRotation {
@@ -92,3 +113,23 @@ export const queryWeaponVendors = () =>
   request.post<WeaponVendorRotation>({ url: `${base}/weapon-vendors/query`, data: {} })
 export const observeVendorWeapon = (data: VendorObservation) =>
   request.post<WeaponVendorRotation>({ url: `${base}/weapon-vendors/observation`, data })
+
+export interface AcrithisOffer {
+  key: string
+  name: string
+  count: number
+  imageUrl?: string
+}
+
+export interface AcrithisRotation {
+  expiry: string
+  manual: boolean
+  limit: number
+  selected: AcrithisOffer[]
+  options: AcrithisOffer[]
+}
+
+const acrithisUrl = `${base}/weapon-vendors/acrithis`
+export const queryAcrithis = () => request.post<AcrithisRotation>({ url: acrithisUrl, data: {} })
+export const confirmAcrithis = (expiry: string, keys: string[]) =>
+  request.post<AcrithisRotation>({ url: `${acrithisUrl}/selection`, data: { expiry, keys } })

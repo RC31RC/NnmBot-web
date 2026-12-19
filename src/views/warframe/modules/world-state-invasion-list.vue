@@ -80,7 +80,7 @@
   </ol>
   <ElDialog v-model="dialogOpen" title="入侵详情" width="min(960px, 94vw)" append-to-body>
     <ElScrollbar max-height="65vh"
-      ><WorldDataValue v-if="selected" :value="selected" :now-ms="nowMs"
+      ><WorldDataValue v-if="selected" :value="selected"
     /></ElScrollbar>
   </ElDialog>
 </template>
@@ -90,7 +90,7 @@
   import WorldDataValue from './world-data-value.vue'
 
   defineOptions({ name: 'WorldStateInvasionList' })
-  defineProps<{ entries: Record<string, unknown>[]; nowMs: number }>()
+  defineProps<{ entries: Record<string, unknown>[] }>()
   const selected = ref<Record<string, unknown>>()
   const dialogOpen = computed({
     get: () => selected.value !== undefined,

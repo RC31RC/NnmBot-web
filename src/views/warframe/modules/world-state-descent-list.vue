@@ -2,9 +2,7 @@
   <section v-for="(week, weekIndex) in entries" :key="String(week.seed ?? weekIndex)">
     <div class="descent-week-heading">
       <strong>本周沉沦之地</strong>
-      <span v-if="worldExpiry(week)"
-        >剩余 <WorldCountdown :expiry="worldExpiry(week)!" :now-ms="nowMs"
-      /></span>
+      <span v-if="worldExpiry(week)">剩余 <WorldCountdown :expiry="worldExpiry(week)!" /></span>
     </div>
     <p class="descent-reward">
       {{ readable(week.rewardStatus, '本周实际奖励未下发') }}
@@ -69,7 +67,7 @@
                 >
                   <img v-if="option.imageUrl" :src="option.imageUrl" alt="" loading="lazy" />
                   <ElTag size="small" effect="plain"
-                    >{{ option.name
+                    >{{ option.reported ? '社区上报 · ' : '' }}{{ option.name
                     }}<template v-if="option.count && option.count !== 1">
                       ×{{ option.count }}</template
                     ><template v-if="option.chancePercent !== null">
@@ -99,7 +97,7 @@
   import { worldExpiry } from './use-world-clock'
 
   defineOptions({ name: 'WorldStateDescentList' })
-  const props = defineProps<{ entries: Record<string, unknown>[]; nowMs: number }>()
+  const props = defineProps<{ entries: Record<string, unknown>[] }>()
   const { hasAuth } = useAuth()
   type Difficulty = DescendiaRewardSelection['difficulty']
   const pending = reactive(new Set<string>())
@@ -179,6 +177,7 @@
                           name: row.name,
                           key: typeof row.optionKey === 'string' ? row.optionKey : undefined,
                           confirmed: row.confirmed === true,
+                          reported: row.reported === true,
                           imageUrl: typeof row.imageUrl === 'string' ? row.imageUrl : '',
                           count: typeof row.count === 'number' ? row.count : null,
                           chancePercent:

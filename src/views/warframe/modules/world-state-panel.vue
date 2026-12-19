@@ -215,7 +215,8 @@
                 v-if="section.key === 'flash-sales' || section.key === 'flashSales'"
                 class="world-section-intro"
               >
-                仅展示官方快照中已开始、尚未到期且两周内结束的限时促销，不用历史样本补空缺。
+                展示官方快照中已开始、尚未到期且两周内结束的限时促销。TennoGen 人民币价格来自 Steam
+                国区商店。
               </p>
               <p
                 v-if="section.key === 'in-game-market' || section.key === 'marketCategories'"
@@ -233,11 +234,19 @@
                 v-if="section.pendingResolutions?.length"
                 :entries="section.pendingResolutions"
               />
-              <ElEmpty v-if="!section.items.length" description="当前没有可用数据" class="py-8" />
+              <WorldStateCircuitList
+                v-if="section.key === 'circuit-normal' || section.key === 'circuit-hard'"
+                :track="section.key === 'circuit-hard' ? 'HARD' : 'NORMAL'"
+                :entries="section.items"
+              />
+              <ElEmpty
+                v-else-if="!section.items.length"
+                description="当前没有可用数据"
+                class="py-8"
+              />
               <WorldStateInvasionList
                 v-else-if="section.key === 'invasions'"
                 :entries="section.items"
-                :now-ms="nowMs"
               />
               <WorldStateCalendarList
                 v-else-if="section.key === 'calendar' || section.key === 'calendarSeasons'"
@@ -246,7 +255,6 @@
               <WorldStateFissureList
                 v-else-if="fissureSections.has(section.key)"
                 :entries="section.items"
-                :now-ms="nowMs"
               />
               <WorldStateBountyList
                 v-else-if="
@@ -254,19 +262,16 @@
                   section.key.startsWith('bounty-cycle-')
                 "
                 :entries="section.items"
-                :now-ms="nowMs"
                 :title="section.title"
                 :supplemental="section.key.startsWith('bounty-cycle-')"
               />
               <WorldStateSteelRewards
                 v-else-if="section.key === 'steel-path'"
                 :entries="section.items"
-                :now-ms="nowMs"
               />
               <WorldStateDescentList
                 v-else-if="section.key === 'descents'"
                 :entries="section.items"
-                :now-ms="nowMs"
               />
               <div
                 v-else
@@ -278,7 +283,6 @@
                   :key="`${section.key}-${entry.id ?? index}`"
                   :entry="entry"
                   :section-key="section.key"
-                  :now-ms="nowMs"
                   :section-title="section.title"
                   :expanded="expandSection(section)"
                 />
@@ -304,7 +308,7 @@
     ref,
     watch
   } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useDocumentVisibility, useWindowSize } from '@vueuse/core'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import WorldStateEntryCard from './world-state-entry-card.vue'
   import WorldStateFissureList from './world-state-fissure-list.vue'
@@ -314,6 +318,7 @@
   import WorldStateBountyList from './world-state-bounty-list.vue'
   import WorldStateDescentList from './world-state-descent-list.vue'
   import WorldStateSteelRewards from './world-state-steel-rewards.vue'
+  import WorldStateCircuitList from './world-state-circuit-list.vue'
   import WorldFieldTree from './world-field-tree.vue'
   import type { WorldFieldSource } from './world-field-rows'
   import { formatWorldTimestamp, useWorldClock } from './use-world-clock'
@@ -329,7 +334,7 @@
     (event: 'update:viewMode', value: WorldStateView): void
   }>()
 
-  const { nowMs, sync } = useWorldClock()
+  const { sync } = useWorldClock(() => props.active && props.viewMode === 'visualization')
   const fissureSections = new Set(['fissures', 'steel-fissures', 'void-storms'])
   const openWorldBountySections = new Set(['ostrons', 'solaris', 'entrati'])
   const viewMode = computed(() => props.viewMode)
@@ -485,6 +490,7 @@
       if (props.active && pageActivated) void load()
     }
   )
+  const visibility = useDocumentVisibility()
   let pollingTimer: number | undefined
   const stopPolling = () => {
     if (pollingTimer === undefined) return
@@ -493,7 +499,7 @@
   }
   const updatePolling = () => {
     stopPolling()
-    if (!props.active || !pageActivated) return
+    if (!props.active || !pageActivated || visibility.value !== 'visible') return
     pollingTimer = window.setInterval(() => {
       void load(true, true)
     }, refreshInterval)
@@ -506,9 +512,14 @@
     },
     { immediate: true }
   )
+  const resumePolling = () => {
+    updatePolling()
+    if (props.active && pageActivated && visibility.value === 'visible') void load(false, true)
+  }
+  watch(visibility, resumePolling)
   onActivated(() => {
     pageActivated = true
-    updatePolling()
+    resumePolling()
   })
   onDeactivated(() => {
     pageActivated = false

@@ -57,7 +57,8 @@
               :value="group.id"
               :disabled="!canSend(group)"
             >
-              {{ group.name }} · {{ group.code }}
+              {{ group.name }}
+              <template v-if="group.oneBotGroupId"> · {{ group.oneBotGroupId }}</template>
               <span class="text-g-500"
                 >（{{
                   group.enabled

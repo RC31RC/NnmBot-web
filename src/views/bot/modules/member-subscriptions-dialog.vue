@@ -1,24 +1,58 @@
 <template>
   <ElDialog
     v-model="visible"
-    :title="`${member?.displayName || member?.qqId || '成员'}的 Warframe 订阅`"
+    :title="`${member?.qqId || member?.memberOpenid || '成员'}的 Warframe 订阅`"
     width="920px"
   >
-    <ElAlert
-      type="info"
-      :closable="false"
-      title="订阅由机器人命令创建；这里可以暂停规则、暂停通知或删除订阅。"
-      class="mb-4"
-    />
+    <ElForm v-if="hasAuth('bot:group:update')" class="mb-4" @submit.prevent="create">
+      <div class="flex flex-wrap items-start gap-3">
+        <ElSelect
+          v-model="topicType"
+          aria-label="订阅主题"
+          placeholder="选择订阅主题"
+          style="width: 180px"
+          :loading="loading"
+          @change="condition = ''"
+        >
+          <ElOption
+            v-for="topic in topics"
+            :key="topic.type"
+            :label="topic.label"
+            :value="topic.type"
+          />
+        </ElSelect>
+        <ElInput
+          v-if="selectedTopic?.filterable"
+          v-model="condition"
+          :placeholder="conditionPlaceholder"
+          aria-label="订阅筛选条件"
+          maxlength="500"
+          class="min-w-48 flex-1"
+        />
+        <ElButton
+          type="primary"
+          native-type="submit"
+          :disabled="!canCreate || busy"
+          :loading="creating"
+        >
+          添加订阅
+        </ElButton>
+      </div>
+    </ElForm>
     <ElTable v-loading="loading" :data="subscriptions" row-key="id">
-      <ElTableColumn prop="watchType" label="类型" width="130" />
-      <ElTableColumn prop="watchKey" label="匹配字段" width="130" />
-      <ElTableColumn prop="watchValue" label="条件" min-width="180" show-overflow-tooltip />
+      <ElTableColumn label="主题" width="130">
+        <template #default="{ row }">
+          {{ topics.find((topic) => topic.type === row.watchType)?.label || row.watchType }}
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="条件" min-width="180" show-overflow-tooltip>
+        <template #default="{ row }">{{ displayCondition(row) }}</template>
+      </ElTableColumn>
       <ElTableColumn label="规则启用" width="100">
         <template #default="{ row }">
           <ElSwitch
             :model-value="row.enabled"
-            :disabled="!hasAuth('bot:group:update')"
+            :disabled="!hasAuth('bot:group:update') || busy"
             :loading="savingId === row.id"
             @change="(value) => update(row, Boolean(value), row.notifyEnabled)"
           />
@@ -28,7 +62,7 @@
         <template #default="{ row }">
           <ElSwitch
             :model-value="row.notifyEnabled"
-            :disabled="!hasAuth('bot:group:update')"
+            :disabled="!hasAuth('bot:group:update') || busy"
             :loading="savingId === row.id"
             @change="(value) => update(row, row.enabled, Boolean(value))"
           />
@@ -40,6 +74,7 @@
             v-auth="'bot:group:update'"
             type="danger"
             link
+            :disabled="busy"
             :loading="savingId === row.id"
             @click="remove(row)"
             >删除</ElButton
@@ -52,11 +87,13 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, watch } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
     fetchMemberSubscriptions,
+    fetchMemberSubscriptionTopics,
+    fetchCreateMemberSubscription,
     fetchUpdateMemberSubscription,
     fetchDeleteMemberSubscription
   } from '@/api/warframe'
@@ -66,6 +103,30 @@
   const { hasAuth } = useAuth()
   const loading = ref(false)
   const savingId = ref<number>()
+  const creating = ref(false)
+  const busy = computed(() => loading.value || creating.value || savingId.value !== undefined)
+  const topics = ref<Api.Warframe.MemberSubscriptionTopicVO[]>([])
+  const topicType = ref('')
+  const condition = ref('')
+  const selectedTopic = computed(() => topics.value.find((topic) => topic.type === topicType.value))
+  const canCreate = computed(
+    () =>
+      !!selectedTopic.value && (!selectedTopic.value.conditionRequired || !!condition.value.trim())
+  )
+  const conditionPlaceholder = computed(() => {
+    const topic = selectedTopic.value
+    if (topic?.defaultBonus) return `最低加成，默认 ${topic.defaultBonus}%，可在数值后填写武器名`
+    switch (topic?.type) {
+      case 'invasions':
+        return '奖励，留空提醒特殊奖励'
+      case 'arbitration':
+        return '例如 B级、B级及以上，或谷神防御 谷神拦截'
+      case 'fissures':
+        return '例如钢铁虚空捕获或节点名，多个条件用空格分隔'
+      default:
+        return topic?.conditionRequired ? '输入具体任务名称' : '输入任务或节点，留空使用默认条件'
+    }
+  })
   const subscriptions = ref<Api.Warframe.MemberSubscriptionVO[]>([])
   let loadSequence = 0
 
@@ -74,26 +135,73 @@
     async () => {
       const sequence = ++loadSequence
       subscriptions.value = []
-      if (!visible.value || !props.groupId || !props.member) return
+      if (!visible.value || !props.groupId || !props.member) {
+        loading.value = false
+        return
+      }
+      topicType.value = ''
+      condition.value = ''
       loading.value = true
       try {
-        const result = await fetchMemberSubscriptions(props.groupId, props.member.id)
-        if (sequence === loadSequence) subscriptions.value = result
+        const [result, choices] = await Promise.all([
+          fetchMemberSubscriptions(props.groupId, props.member.id),
+          fetchMemberSubscriptionTopics(props.groupId, props.member.id)
+        ])
+        if (sequence === loadSequence) {
+          subscriptions.value = result
+          topics.value = choices
+        }
       } finally {
         if (sequence === loadSequence) loading.value = false
       }
     }
   )
 
+  const displayCondition = (row: Api.Warframe.MemberSubscriptionVO) => {
+    if (row.watchType === 'arbitration' && row.watchKey === 'efficiencyGrade')
+      return `${row.watchValue}级`
+    if (row.watchType === 'arbitration' && row.watchKey === 'minimumEfficiencyGrade')
+      return `${row.watchValue}级及以上`
+    if (row.watchKey === 'bonusPercent') {
+      const [percent, weapon] = row.watchValue.split('|')
+      return weapon ? `≥ ${percent}% · ${weapon}` : `≥ ${percent}%`
+    }
+    return row.watchValue === '*' ? '默认条件' : row.watchValue.split('|').join(' / ')
+  }
+
+  const create = async () => {
+    const groupId = props.groupId
+    const memberId = props.member?.id
+    if (!groupId || !memberId || !canCreate.value || busy.value) return
+    const sequence = loadSequence
+    creating.value = true
+    try {
+      await fetchCreateMemberSubscription(groupId, memberId, {
+        type: topicType.value,
+        condition: condition.value.trim() || undefined
+      })
+      const result = await fetchMemberSubscriptions(groupId, memberId)
+      if (sequence === loadSequence) {
+        subscriptions.value = result
+        condition.value = ''
+      }
+      ElMessage.success('订阅已保存')
+    } finally {
+      creating.value = false
+    }
+  }
+
   const update = async (
     row: Api.Warframe.MemberSubscriptionVO,
     enabled: boolean,
     notifyEnabled: boolean
   ) => {
-    if (!props.groupId || !props.member) return
+    const groupId = props.groupId
+    const memberId = props.member?.id
+    if (!visible.value || !groupId || !memberId || busy.value) return
     savingId.value = row.id
     try {
-      await fetchUpdateMemberSubscription(props.groupId, props.member.id, row.id, {
+      await fetchUpdateMemberSubscription(groupId, memberId, row.id, {
         enabled,
         notifyEnabled
       })
@@ -105,18 +213,24 @@
     }
   }
   const remove = async (row: Api.Warframe.MemberSubscriptionVO) => {
-    if (!props.groupId || !props.member) return
+    const groupId = props.groupId
+    const memberId = props.member?.id
+    if (!visible.value || !groupId || !memberId || busy.value) return
+    const sequence = loadSequence
     try {
-      await ElMessageBox.confirm('删除后需要通过机器人命令重新订阅，确认删除？', '删除订阅', {
+      await ElMessageBox.confirm('确定删除这条订阅？', '删除订阅', {
         type: 'warning'
       })
     } catch {
       return
     }
+    if (sequence !== loadSequence || !visible.value || busy.value) return
     savingId.value = row.id
     try {
-      await fetchDeleteMemberSubscription(props.groupId, props.member.id, row.id)
-      subscriptions.value = subscriptions.value.filter((item) => item.id !== row.id)
+      await fetchDeleteMemberSubscription(groupId, memberId, row.id)
+      if (sequence === loadSequence) {
+        subscriptions.value = subscriptions.value.filter((item) => item.id !== row.id)
+      }
       ElMessage.success('订阅已删除')
     } finally {
       savingId.value = undefined

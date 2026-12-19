@@ -13,7 +13,23 @@ import { useAppMode } from '@/hooks/core/useAppMode'
 import { fetchGetMenuList } from '@/api/system-manage'
 import { asyncRoutes } from '../routes/asyncRoutes'
 import { RoutesAlias } from '../routesAlias'
-import { formatMenuTitle } from '@/utils'
+import { formatMenuTitle, getFirstMenuPath } from '@/utils'
+import { userCenterRoute } from '../modules/system'
+
+/** 管理端暂时关闭入口的 Art Design Pro 示例分组。 */
+const hiddenMenuPaths = [
+  '/template',
+  '/widgets',
+  '/examples',
+  '/article',
+  '/result',
+  '/exception',
+  '/safeguard',
+  '/system/nested'
+]
+
+const isHiddenMenuPath = (path: string): boolean =>
+  hiddenMenuPaths.some((groupPath) => path === groupPath || path.startsWith(`${groupPath}/`))
 
 export class MenuProcessor {
   /**
@@ -33,7 +49,27 @@ export class MenuProcessor {
     this.validateMenuPaths(menuList)
 
     // 规范化路径（将相对路径转换为完整路径）
-    return this.normalizeMenuPaths(menuList)
+    const routes = this.normalizeMenuPaths(menuList)
+    const userStore = useUserStore()
+    const searchHistory = userStore.searchHistory.filter((item) => !isHiddenMenuPath(item.path))
+    if (searchHistory.length !== userStore.searchHistory.length) {
+      userStore.setSearchHistory(searchHistory)
+    }
+    // 个人中心只有本人资料接口，登录用户在没有管理菜单时也能绑定自己的 QQ。
+    const hasUserCenter = (items: AppRouteRecord[]): boolean =>
+      items.some((item) => item.name === userCenterRoute.name || hasUserCenter(item.children ?? []))
+    if (hasUserCenter(routes)) return routes
+    const profile = {
+      ...userCenterRoute,
+      meta: { ...userCenterRoute.meta, isHide: !!getFirstMenuPath(routes) }
+    }
+    const system = routes.find((route) => route.path === '/system')
+    if (system?.children?.length) {
+      system.children.push(profile)
+    } else {
+      routes.push(profile)
+    }
+    return routes
   }
 
   /**
@@ -130,9 +166,10 @@ export class MenuProcessor {
    * 将相对路径转换为完整路径，确保菜单跳转正确
    */
   private normalizeMenuPaths(menuList: AppRouteRecord[], parentPath = ''): AppRouteRecord[] {
-    return menuList.map((item) => {
+    return menuList.flatMap((item) => {
       // 构建完整路径
       const fullPath = this.buildFullPath(item.path || '', parentPath)
+      if (isHiddenMenuPath(fullPath)) return []
 
       // 递归处理子菜单
       const children = item.children?.length
@@ -141,12 +178,7 @@ export class MenuProcessor {
 
       const redirect = item.redirect || this.resolveDefaultRedirect(children)
 
-      return {
-        ...item,
-        path: fullPath,
-        redirect,
-        children
-      }
+      return [{ ...item, path: fullPath, redirect, children }]
     })
   }
 

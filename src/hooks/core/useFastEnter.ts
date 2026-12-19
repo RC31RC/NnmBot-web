@@ -17,18 +17,28 @@
 
 import { computed } from 'vue'
 import appConfig from '@/config'
-import type { FastEnterApplication, FastEnterQuickLink } from '@/types/config'
+import { useRouter } from 'vue-router'
+import { useMenuStore } from '@/store/modules/menu'
+import type { FastEnterApplication, FastEnterBaseItem, FastEnterQuickLink } from '@/types/config'
 
 export function useFastEnter() {
   // 获取快速入口配置
   const fastEnterConfig = computed(() => appConfig.fastEnter)
+
+  const router = useRouter()
+  const menuStore = useMenuStore()
+  const available = (entry: FastEnterBaseItem) =>
+    entry.enabled !== false &&
+    (entry.routeName
+      ? menuStore.menuList.length > 0 && router.hasRoute(entry.routeName)
+      : !!entry.link)
 
   // 获取启用的应用列表（按排序权重排序）
   const enabledApplications = computed<FastEnterApplication[]>(() => {
     if (!fastEnterConfig.value?.applications) return []
 
     return fastEnterConfig.value.applications
-      .filter((app) => app.enabled !== false)
+      .filter(available)
       .sort((a, b) => (a.order || 0) - (b.order || 0))
   })
 
@@ -37,7 +47,7 @@ export function useFastEnter() {
     if (!fastEnterConfig.value?.quickLinks) return []
 
     return fastEnterConfig.value.quickLinks
-      .filter((link) => link.enabled !== false)
+      .filter(available)
       .sort((a, b) => (a.order || 0) - (b.order || 0))
   })
 

@@ -5,7 +5,7 @@
  * ## 主要功能
  *
  * - 请求/响应拦截器（自动添加 Token、统一错误处理）
- * - 401 未授权自动登出（带防抖机制）
+ * - 管理请求开始前续期，续期被明确拒绝时结束会话
  * - 请求失败自动重试（可配置）
  * - 统一的成功/错误消息提示
  * - 支持 GET/POST/PUT/DELETE 等常用方法
@@ -30,23 +30,22 @@ import { BaseResponse } from '@/types'
 const REQUEST_TIMEOUT = 60_000
 const MAX_RETRIES = 0
 const RETRY_DELAY = 1000
-const UNAUTHORIZED_DEBOUNCE_TIME = 3000
+const AUTH_RETRY_DELAY = 30_000
 
-/** 401防抖状态 */
-let isUnauthorizedErrorShown = false
-let unauthorizedTimer: NodeJS.Timeout | null = null
-let refreshPromise: Promise<boolean> | null = null
+export interface RequestSession {
+  token: string
+  renewAt: number | null
+}
 
-/** 扩展 AxiosRequestConfig */
+let renewal: { token: string; promise: Promise<void> } | undefined
+let renewalFailure: { token: string; retryAt: number } | undefined
+
 interface ExtendedAxiosRequestConfig extends AxiosRequestConfig {
   showErrorMessage?: boolean
   showSuccessMessage?: boolean
-  _authRetry?: boolean
   skipAuthRefresh?: boolean
-}
-
-interface LoginResponse {
-  token: string
+  authSession?: RequestSession
+  authRetried?: boolean
 }
 
 export const API_BASE_PATH = String(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
@@ -77,10 +76,12 @@ const axiosInstance = axios.create({
 
 /** 请求拦截器 */
 axiosInstance.interceptors.request.use(
-  (request: InternalAxiosRequestConfig) => {
-    const { accessToken } = useUserStore()
-    if (accessToken && !(request as ExtendedAxiosRequestConfig).skipAuthRefresh) {
-      request.headers.set('Authorization', `Bearer ${accessToken}`)
+  async (request: InternalAxiosRequestConfig & ExtendedAxiosRequestConfig) => {
+    if (!request.skipAuthRefresh && request.url?.startsWith(`${ADMIN_API_PREFIX}/`)) {
+      request.authSession = await getRequestSession(request.authSession?.token)
+      if (request.authSession.token) {
+        request.headers.set('Authorization', `Bearer ${request.authSession.token}`)
+      }
     }
 
     if (request.data && !(request.data instanceof FormData) && !request.headers['Content-Type']) {
@@ -109,14 +110,18 @@ axiosInstance.interceptors.response.use(
     }
     throw createHttpError(message || $t('httpMsg.requestFailed'), code)
   },
-  async (error: AxiosError) => {
+  async (error: AxiosError | HttpError) => {
+    if (error instanceof HttpError) throw error
     if (error.response?.status === ApiStatus.unauthorized) {
       return retryAfterRefresh(
         error.config as ExtendedAxiosRequestConfig,
-        createHttpError($t('httpMsg.unauthorized'), ApiStatus.unauthorized)
+        createHttpError(
+          (error.response.data as ErrorResponse | undefined)?.message || $t('httpMsg.unauthorized'),
+          ApiStatus.unauthorized
+        )
       )
     }
-    return Promise.reject(handleError(error as AxiosError<ErrorResponse>))
+    return handleError(error as AxiosError<ErrorResponse>)
   }
 )
 
@@ -125,73 +130,97 @@ function createHttpError(message: string, code: number) {
   return new HttpError(message, code)
 }
 
-/** 处理401错误（带防抖） */
-function handleUnauthorizedError(message?: string): never {
-  const error = createHttpError(message || $t('httpMsg.unauthorized'), ApiStatus.unauthorized)
-
-  if (!isUnauthorizedErrorShown) {
-    isUnauthorizedErrorShown = true
-    showError(error, true)
-    useUserStore().logOut()
-    unauthorizedTimer = setTimeout(resetUnauthorizedError, UNAUTHORIZED_DEBOUNCE_TIME)
-    throw error
-  }
-
-  throw error
+const readSession = (): RequestSession => {
+  const { accessToken, tokenRenewAt } = useUserStore()
+  return { token: accessToken, renewAt: tokenRenewAt }
 }
 
-/** 重置401防抖状态 */
-function resetUnauthorizedError() {
-  isUnauthorizedErrorShown = false
-  if (unauthorizedTimer) clearTimeout(unauthorizedTimer)
-  unauthorizedTimer = null
-}
+const unauthorized = () => createHttpError($t('httpMsg.unauthorized'), ApiStatus.unauthorized)
 
-/** 使用当前登录令牌执行一次单飞续签。 */
-export async function refreshAccessToken(): Promise<boolean> {
-  if (refreshPromise) return refreshPromise
+function renewSession(token: string): Promise<void> {
+  if (renewal?.token === token) return renewal.promise
 
-  const { accessToken } = useUserStore()
-  if (!accessToken) return false
-
-  refreshPromise = axiosInstance
-    .post<BaseResponse<LoginResponse>>(
-      `${ADMIN_API_PREFIX}/auth/refresh`,
-      { token: useUserStore().accessToken },
-      {
-        skipAuthRefresh: true
-      } as ExtendedAxiosRequestConfig
-    )
-    .then((response) => {
-      const result = response.data.data
-      if (response.data.code !== ApiStatus.success || !result?.token) {
-        return false
+  const promise = axiosInstance
+    .post<BaseResponse<Api.Auth.LoginResponse>>(`${ADMIN_API_PREFIX}/auth/refresh`, { token }, {
+      skipAuthRefresh: true,
+      timeout: 5000
+    } as ExtendedAxiosRequestConfig)
+    .then(({ data }) => {
+      const session = data.data
+      if (
+        session?.token !== token ||
+        !Number.isInteger(session.expiresInSeconds) ||
+        session.expiresInSeconds < -1
+      ) {
+        throw createHttpError('续期响应缺少有效的令牌信息', ApiStatus.internalServerError)
       }
-      useUserStore().setToken(result.token)
-      resetUnauthorizedError()
-      return true
+      const user = useUserStore()
+      if (user.accessToken === token) {
+        user.setToken(session.token, session.expiresInSeconds)
+        renewalFailure = undefined
+      }
     })
-    .catch(() => false)
+    .catch((error: unknown) => {
+      const user = useUserStore()
+      if (user.accessToken === token) {
+        if (error instanceof HttpError && error.code === ApiStatus.unauthorized) {
+          showError(error)
+          user.logOut()
+        } else {
+          renewalFailure = { token, retryAt: Date.now() + AUTH_RETRY_DELAY }
+        }
+      }
+      throw error
+    })
     .finally(() => {
-      refreshPromise = null
+      if (renewal?.promise === promise) renewal = undefined
     })
 
-  return refreshPromise
+  renewal = { token, promise }
+  return promise
+}
+
+/** 普通请求和 SSE 共用活动续期，临时不可用时仍尝试现有令牌。 */
+export async function getRequestSession(expectedToken?: string): Promise<RequestSession> {
+  const current = readSession()
+  if (expectedToken !== undefined && current.token !== expectedToken) throw unauthorized()
+
+  const { token, renewAt } = current
+  const now = Date.now()
+  if (
+    token &&
+    renewAt !== null &&
+    renewAt <= now &&
+    (renewalFailure?.token !== token || renewalFailure.retryAt <= now)
+  ) {
+    try {
+      await renewSession(token)
+    } catch (error) {
+      if (error instanceof HttpError && error.code === ApiStatus.unauthorized) throw error
+    }
+
+    const latest = readSession()
+    if (latest.token !== token) throw unauthorized()
+    return latest
+  }
+  return current
+}
+
+/** 已发出的请求只能用发出时的会话重试，避免切换账号后重放操作。 */
+export async function renewAfterUnauthorized(previous: RequestSession): Promise<void> {
+  const current = readSession()
+  if (!previous.token || current.token !== previous.token) throw unauthorized()
+  if (current.renewAt === previous.renewAt) await renewSession(previous.token)
+  if (readSession().token !== previous.token) throw unauthorized()
 }
 
 async function retryAfterRefresh(config: ExtendedAxiosRequestConfig | undefined, error: HttpError) {
-  if (
-    !config ||
-    config.skipAuthRefresh ||
-    config._authRetry ||
-    !(useUserStore().accessToken && (await refreshAccessToken()))
-  ) {
-    return handleUnauthorizedError(error.message)
-  }
+  if (!config?.authSession?.token || config.skipAuthRefresh || config.authRetried) throw error
+  await renewAfterUnauthorized(config.authSession)
 
   return axiosInstance.request({
     ...config,
-    _authRetry: true
+    authRetried: true
   } as ExtendedAxiosRequestConfig)
 }
 
@@ -249,7 +278,10 @@ async function request<T = any>(config: ExtendedAxiosRequestConfig): Promise<T> 
 
     return res.data.data as T
   } catch (error) {
-    if (error instanceof HttpError && error.code !== ApiStatus.unauthorized) {
+    if (
+      error instanceof HttpError &&
+      (config.skipAuthRefresh || error.code !== ApiStatus.unauthorized)
+    ) {
       const showMsg = config.showErrorMessage !== false
       showError(error, showMsg)
     }

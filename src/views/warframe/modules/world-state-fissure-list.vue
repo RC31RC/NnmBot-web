@@ -27,17 +27,20 @@
         >
           {{ text(entry.faction) || text(entry.baseFaction) }}
         </span>
+        <span v-if="text(entry.nodeLevel)" class="world-fissure-meta text-g-500">
+          节点基础等级 {{ entry.nodeLevel }}
+        </span>
         <p v-if="description(entry)" class="world-fissure-description">{{ description(entry) }}</p>
       </div>
       <div class="world-fissure-actions">
-        <WorldCountdown v-if="worldExpiry(entry)" :expiry="worldExpiry(entry)" :now-ms="nowMs" />
+        <WorldCountdown v-if="worldExpiry(entry)" :expiry="worldExpiry(entry)" />
         <ElButton link type="primary" @click="selected = entry">详情</ElButton>
       </div>
     </li>
   </ol>
   <ElDialog v-model="dialogOpen" title="裂隙详情" width="min(960px, 94vw)" append-to-body>
     <ElScrollbar max-height="65vh">
-      <WorldDataValue v-if="selected" :value="selected" :now-ms="nowMs" />
+      <WorldDataValue v-if="selected" :value="selected" />
     </ElScrollbar>
   </ElDialog>
 </template>
@@ -50,7 +53,7 @@
   import { worldExpiry } from './use-world-clock'
 
   defineOptions({ name: 'WorldStateFissureList' })
-  defineProps<{ entries: Record<string, unknown>[]; nowMs: number }>()
+  defineProps<{ entries: Record<string, unknown>[] }>()
   const selected = ref<Record<string, unknown>>()
   const dialogOpen = computed({
     get: () => selected.value !== undefined,

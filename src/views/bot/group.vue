@@ -2,77 +2,73 @@
   <div class="art-full-height bot-group-page">
     <div class="art-table-card art-card group-page-shell p-5" style="margin-top: 0">
       <ArtTableHeader
+        v-model:columns="groupColumnChecks"
         :loading="loading"
         :layout="tableHeaderLayout"
+        :table-controls-target="tableControlsTarget"
+        full-class="group-page-shell"
+        show-mobile-controls
         @refresh="() => loadGroups(true)"
       >
         <template #left>
           <div>
             <h2 class="m-0 text-lg font-medium">群组管理</h2>
             <p class="m-0 mt-1 text-sm text-g-600">
-              每个逻辑群组对应一个真实 QQ 群，可授权多个机器人服务
+              群聊须启用逻辑群组及对应的机器人绑定，才能接收命令
             </p>
           </div>
         </template>
         <template #right>
-          <ElButton v-auth="'bot:group:update'" type="primary" @click="openCreate">
-            <ArtSvgIcon icon="ri:add-line" class="mr-1" />
-            新增群组
-          </ElButton>
-          <ElButton
-            v-auth="'bot:notification:send'"
-            class="ml-2"
-            @click="notificationVisible = true"
-          >
-            <ArtSvgIcon icon="ri:notification-3-line" class="mr-1" />
-            文字通知
-          </ElButton>
-          <ElButton
-            v-auth="'bot:notification:preview'"
-            class="ml-2"
-            @click="$router.push('/bot-management/notification')"
-          >
-            <ArtSvgIcon icon="ri:edit-box-line" class="mr-1" />
-            编辑组合通知
-          </ElButton>
-          <ElButton
-            v-auth="'bot:group:update'"
-            class="ml-2"
-            :loading="discoveryLoading"
-            @click="openDiscovery"
-          >
-            <ArtSvgIcon icon="ri:radar-line" class="mr-1" />
-            发现群组
-          </ElButton>
-          <ArtTableViewSwitcher v-model="viewMode" :effective-view="effectiveView" />
+          <div class="group-header-actions">
+            <div class="group-header-buttons">
+              <ElButton v-auth="'bot:group:update'" type="primary" @click="openCreate">
+                <ArtSvgIcon icon="ri:add-line" class="mr-1" />
+                新增群组
+              </ElButton>
+              <ElButton v-auth="'bot:notification:send'" @click="notificationVisible = true">
+                <ArtSvgIcon icon="ri:notification-3-line" class="mr-1" />
+                文字通知
+              </ElButton>
+              <ElButton
+                v-auth="'bot:notification:preview'"
+                @click="$router.push('/bot-management/notification')"
+              >
+                <ArtSvgIcon icon="ri:edit-box-line" class="mr-1" />
+                编辑组合通知
+              </ElButton>
+            </div>
+            <div class="group-view-controls">
+              <div ref="tableControlsTarget" class="group-table-controls"></div>
+              <ArtTableViewSwitcher v-model="viewMode" :effective-view="effectiveView" />
+            </div>
+          </div>
         </template>
       </ArtTableHeader>
 
       <div v-if="effectiveView === 'card'" class="group-list mt-5">
         <div v-if="loading && groups.length === 0" class="group-loading-list">
-          <div v-for="index in 4" :key="index" class="group-loading-card">
+          <ArtRecordCard v-for="index in 4" :key="index" class="group-loading-card">
             <ElSkeleton :rows="2" animated />
-          </div>
+          </ArtRecordCard>
         </div>
 
         <ElEmpty v-else-if="!loading && groups.length === 0" description="暂无逻辑群组" />
 
         <div v-else class="group-card-list">
-          <article
+          <ArtRecordCard
             v-for="group in groups"
             :key="group.id"
-            class="group-panel art-card"
-            :class="{ 'is-expanded': isGroupExpanded(group.id) }"
+            class="group-panel"
+            :hover-lift="!isGroupExpanded(group.id)"
             tabindex="0"
             @click="toggleGroup(group.id)"
-            @keydown.enter.prevent="toggleGroup(group.id)"
-            @keydown.space.prevent="toggleGroup(group.id)"
+            @keydown.enter.self.prevent="toggleGroup(group.id)"
+            @keydown.space.self.prevent="toggleGroup(group.id)"
           >
             <div class="group-panel-header">
               <div class="group-panel-main">
                 <div class="group-panel-title">
                   <span class="text-base font-medium">{{ group.name }}</span>
-                  <span class="group-code font-mono">{{ group.code }}</span>
                   <ElTag :type="group.enabled ? 'success' : 'info'" effect="plain" size="small">
                     {{ group.enabled ? '启用' : '停用' }}
                   </ElTag>
@@ -83,6 +79,9 @@
                 </div>
                 <div v-if="group.oneBotGroupId" class="text-xs text-g-600">
                   QQ群号 {{ group.oneBotGroupId }}
+                </div>
+                <div class="truncate text-xs text-g-600" :title="group.qqOfficialGroupOpenid">
+                  群 OpenID {{ group.qqOfficialGroupOpenid || '未登记' }}
                 </div>
               </div>
 
@@ -104,97 +103,100 @@
             </div>
 
             <div
-              class="group-panel-content-transition"
-              :class="{ 'is-expanded': isGroupExpanded(group.id) }"
+              class="group-panel-fold"
+              :class="{ 'is-open': isGroupExpanded(group.id) }"
+              :inert="!isGroupExpanded(group.id)"
             >
-              <div class="group-panel-content" @click.stop>
-                <div class="group-panel-toolbar">
-                  <span class="font-medium">机器人绑定</span>
-                  <div class="group-panel-actions">
-                    <ElButton
-                      v-auth="'bot:group:view'"
-                      link
-                      type="primary"
-                      @click.stop="showMembers(group)"
-                    >
-                      <ArtSvgIcon icon="ri:group-line" class="mr-1" />
-                      成员
-                    </ElButton>
-                    <ElButton
-                      v-auth="'bot:group:update'"
-                      link
-                      type="primary"
-                      :loading="refreshingGroupId === group.id"
-                      @click.stop="refreshMembers(group)"
-                    >
-                      <ArtSvgIcon icon="ri:refresh-line" class="mr-1" />
-                      刷新成员
-                    </ElButton>
-                    <ElButton
-                      v-auth="'bot:group:update'"
-                      link
-                      type="primary"
-                      @click.stop="openEdit(group)"
-                    >
-                      <ArtSvgIcon icon="ri:edit-line" class="mr-1" />
-                      编辑
-                    </ElButton>
-                    <ElButton
-                      v-auth="'bot:group:update'"
-                      link
-                      type="primary"
-                      @click.stop="openBind(group)"
-                    >
-                      <ArtSvgIcon icon="ri:add-line" class="mr-1" />
-                      绑定机器人
-                    </ElButton>
-                    <ElButton
-                      v-auth="'bot:group:delete'"
-                      link
-                      type="danger"
-                      :loading="deletingGroupId === group.id"
-                      @click.stop="remove(group)"
-                    >
-                      <ArtSvgIcon icon="ri:delete-bin-line" class="mr-1" />
-                      删除
-                    </ElButton>
+              <div class="group-panel-fold__clip">
+                <div v-if="visitedGroupIds.has(group.id)" class="group-panel-content" @click.stop>
+                  <div class="group-panel-toolbar">
+                    <h3 class="m-0 text-sm font-medium text-g-800">机器人绑定</h3>
+                    <div class="group-panel-actions">
+                      <ElButton
+                        v-auth="'bot:group:view'"
+                        link
+                        type="primary"
+                        @click.stop="showMembers(group)"
+                      >
+                        <ArtSvgIcon icon="ri:group-line" class="mr-1" />
+                        成员
+                      </ElButton>
+                      <ElButton
+                        v-auth="'bot:group:update'"
+                        link
+                        type="primary"
+                        @click.stop="openEdit(group)"
+                      >
+                        <ArtSvgIcon icon="ri:edit-line" class="mr-1" />
+                        编辑
+                      </ElButton>
+                      <ElButton
+                        v-auth="'bot:group:update'"
+                        link
+                        type="primary"
+                        @click.stop="openBind(group)"
+                      >
+                        <ArtSvgIcon icon="ri:add-line" class="mr-1" />
+                        绑定机器人
+                      </ElButton>
+                      <ElButton
+                        v-auth="'bot:group:delete'"
+                        link
+                        type="danger"
+                        :loading="deletingGroupId === group.id"
+                        @click.stop="remove(group)"
+                      >
+                        <ArtSvgIcon icon="ri:delete-bin-line" class="mr-1" />
+                        删除
+                      </ElButton>
+                    </div>
                   </div>
-                </div>
 
-                <GroupBindingList
-                  :bindings="group.bots"
-                  :can-update="hasAuth('bot:group:update')"
-                  :saving-ids="bindingSavingIds"
-                  :unbinding-id="unbindingId"
-                  @update="(binding, changes) => updateBinding(group, binding, changes)"
-                  @unbind="(binding) => unbind(group, binding)"
-                />
+                  <GroupBindingList
+                    :bindings="group.bots"
+                    :can-update="hasAuth('bot:group:update')"
+                    :saving-ids="bindingSavingIds"
+                    :unbinding-id="unbindingId"
+                    @update="(binding, changes) => updateBinding(group, binding, changes)"
+                    @unbind="(binding) => unbind(group, binding)"
+                  />
+                </div>
               </div>
             </div>
 
-            <div v-if="!isGroupExpanded(group.id)" class="group-panel-footer">
-              <ElSwitch
-                v-model="group.enabled"
-                :disabled="!hasAuth('bot:group:update')"
-                :loading="updatingGroupId === group.id"
-                @click.stop
-                @change="updateGroup(group)"
-              />
-              <span class="text-sm text-g-600">群组{{ group.enabled ? '已启用' : '已停用' }}</span>
-              <ElButton
-                v-auth="'bot:group:view'"
-                link
-                type="primary"
-                class="ml-auto"
-                @click.stop="showMembers(group)"
-              >
-                查看成员
-              </ElButton>
-              <ElButton link type="primary" @click.stop="routingGroupId = group.id"
-                >查看绑定</ElButton
-              >
+            <div
+              class="group-panel-fold"
+              :class="{ 'is-open': !isGroupExpanded(group.id) }"
+              :inert="isGroupExpanded(group.id)"
+            >
+              <div class="group-panel-fold__clip">
+                <div class="group-panel-footer">
+                  <ElSwitch
+                    :model-value="group.enabled"
+                    :disabled="!hasAuth('bot:group:update') || updatingGroupId !== undefined"
+                    :loading="updatingGroupId === group.id"
+                    @click.stop
+                    @change="updateGroup(group, $event === true)"
+                  />
+                  <span class="text-sm text-g-600"
+                    >群组{{ group.enabled ? '已启用' : '已停用' }}</span
+                  >
+                  <ElButton
+                    v-auth="'bot:group:view'"
+                    link
+                    type="primary"
+                    class="ml-auto"
+                    @click.stop="showMembers(group)"
+                  >
+                    查看成员
+                  </ElButton>
+                  <ElButton link type="primary" @click.stop="routingGroupId = group.id"
+                    >查看绑定</ElButton
+                  >
+                </div>
+              </div>
             </div>
-          </article>
+          </ArtRecordCard>
         </div>
       </div>
 
@@ -209,40 +211,39 @@
       >
         <template #enabled="{ row }">
           <ElSwitch
-            v-model="row.enabled"
-            :disabled="!hasAuth('bot:group:update')"
+            :model-value="row.enabled"
+            :disabled="!hasAuth('bot:group:update') || updatingGroupId !== undefined"
             :loading="updatingGroupId === row.id"
-            @change="updateGroup(row)"
+            @change="updateGroup(row, $event === true)"
           />
         </template>
         <template #bots="{ row }">
-          <ElButton link type="primary" @click="routingGroupId = row.id">
+          <button
+            type="button"
+            class="cursor-pointer text-theme hover:underline"
+            @click="routingGroupId = row.id"
+          >
             {{ row.bots.length }} 条绑定
-          </ElButton>
+          </button>
         </template>
         <template #memberCount="{ row }">
           <span>{{ row.memberCount }}</span>
         </template>
         <template #operation="{ row }">
-          <div class="flex">
+          <ArtTableActions>
             <ArtButtonTable
               v-if="hasAuth('bot:group:view')"
+              type="view"
               icon="ri:settings-3-line"
               title="查看绑定"
               @click="routingGroupId = row.id"
             />
             <ArtButtonTable
               v-if="hasAuth('bot:group:view')"
+              type="view"
               icon="ri:group-line"
               title="查看成员"
               @click="showMembers(row)"
-            />
-            <ArtButtonTable
-              v-if="hasAuth('bot:group:update')"
-              icon="ri:refresh-line"
-              title="刷新成员"
-              :loading="refreshingGroupId === row.id"
-              @click="refreshMembers(row)"
             />
             <ArtButtonTable
               v-if="hasAuth('bot:group:update')"
@@ -257,7 +258,7 @@
               :loading="deletingGroupId === row.id"
               @click="remove(row)"
             />
-          </div>
+          </ArtTableActions>
         </template>
       </ArtTable>
     </div>
@@ -298,50 +299,41 @@
     <ElDialog
       v-model="groupDialogVisible"
       append-to-body
-      :title="editing ? '编辑逻辑群组' : pendingBinding ? '创建并绑定' : '新增逻辑群组'"
+      :title="editing ? '编辑逻辑群组' : '新增逻辑群组'"
       :width="viewportWidth <= 504 ? 'calc(100vw - 24px)' : '480px'"
     >
-      <ElForm v-if="groupForm" label-width="120px">
-        <ElFormItem label="群组编码">
-          <ElInput v-model="groupForm.code" :disabled="Boolean(editing)" maxlength="64" />
-        </ElFormItem>
+      <ElForm
+        v-if="groupForm"
+        :label-position="viewportWidth <= 544 ? 'top' : 'right'"
+        label-width="106px"
+      >
         <ElFormItem label="群组名称">
           <ElInput v-model="groupForm.name" maxlength="100" />
         </ElFormItem>
         <ElFormItem label="说明">
           <ElInput v-model="groupForm.description" maxlength="255" />
         </ElFormItem>
-        <ElFormItem label="QQ群号">
-          <ElInput
-            v-model="groupForm.oneBotGroupId"
-            :disabled="hasBinding(editing, 'ONEBOT')"
-            inputmode="numeric"
-            placeholder="供 OneBot 识别的真实 QQ 群号"
-          />
-        </ElFormItem>
-        <ElFormItem label="OpenID 所属实例">
+        <ElFormItem label="图片主题">
           <ElSelect
-            v-model="groupForm.qqOfficialBotInstanceId"
+            v-model="groupForm.templateThemeId"
             class="w-full"
-            clearable
-            :disabled="hasBinding(editing, 'QQ_OFFICIAL')"
-            placeholder="选择取得群 OpenID 的 QQ 官方实例"
-            @change="groupForm.qqOfficialGroupOpenid = undefined"
+            filterable
+            placeholder="选择群聊命令的图片主题"
           >
             <ElOption
-              v-for="instance in officialInstances"
-              :key="instance.id"
-              :label="instance.displayName"
-              :value="instance.id"
+              v-for="theme in themes"
+              :key="theme.id"
+              :value="theme.id"
+              :label="theme.defaultTheme ? `${theme.name}（默认）` : theme.name"
             />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem label="群 OpenID">
+        <ElFormItem label="QQ群号">
           <ElInput
-            v-model="groupForm.qqOfficialGroupOpenid"
-            :disabled="!groupForm.qqOfficialBotInstanceId || hasBinding(editing, 'QQ_OFFICIAL')"
-            maxlength="160"
-            placeholder="同一个真实 QQ 群在该实例收到的 OpenID"
+            v-model="groupForm.oneBotGroupId"
+            :disabled="Boolean(editing?.bots.length)"
+            inputmode="numeric"
+            placeholder="填写真实 QQ 群号"
           />
         </ElFormItem>
         <ElFormItem label="启用">
@@ -380,11 +372,15 @@
           </ElSelect>
         </ElFormItem>
         <ElFormItem v-if="bindInstance" label="真实群聊">
-          <span class="break-all">
-            {{ bindInstance.platform === 'ONEBOT' ? 'QQ群号' : '群 OpenID' }}
-            {{ conversationKey(bindingGroup, bindInstance.platform, bindInstance.id) }}
-          </span>
+          <span class="break-all">QQ群号 {{ bindingGroup?.oneBotGroupId }}</span>
         </ElFormItem>
+        <ElAlert
+          v-if="bindInstance?.platform === 'QQ_OFFICIAL'"
+          :title="`绑定后在 QQ 群里 @ 机器人，发送「激活 ${bindingGroup?.oneBotGroupId}」登记群 OpenID。`"
+          type="info"
+          :closable="false"
+          class="mb-4"
+        />
         <ElAlert
           v-if="!availableInstances.length"
           title="请先在群组编辑中登记真实群聊，或检查对应实例是否已绑定。"
@@ -392,95 +388,12 @@
           :closable="false"
           class="mb-4"
         />
-        <ElFormItem label="同步成员">
-          <ElSwitch v-model="bindForm.syncMembers" />
-        </ElFormItem>
       </ElForm>
       <template #footer>
         <ElButton @click="bindDialogVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="saving" :disabled="!bindInstance" @click="saveBinding"
           >绑定</ElButton
         >
-      </template>
-    </ElDialog>
-
-    <GroupDiscoveryDialog
-      v-model="discoveryVisible"
-      :loading="discoveryLoading"
-      :discoveries="discoveries"
-      @create="createFromDiscovery"
-      @bind="openBindExisting"
-    />
-
-    <ElDialog
-      v-model="existingBindingVisible"
-      append-to-body
-      title="绑定到已有逻辑群组"
-      :width="viewportWidth <= 600 ? 'calc(100vw - 24px)' : '520px'"
-      :close-on-click-modal="!existingBindingSaving"
-      :close-on-press-escape="!existingBindingSaving"
-      :show-close="!existingBindingSaving"
-    >
-      <ElForm v-if="existingBinding" label-width="100px">
-        <ElFormItem label="机器人实例">
-          <ElText truncated :title="existingBinding.bot.instanceId">
-            {{ existingBinding.bot.displayName }}（{{ existingBinding.bot.instanceId }}）
-          </ElText>
-        </ElFormItem>
-        <ElFormItem label="平台群组">
-          <div class="min-w-0">
-            <div>{{ existingBinding.scope.displayName || '未命名群组' }}</div>
-            <div class="break-all font-mono text-xs text-g-600">
-              {{ existingBinding.scope.scopeKey }}
-            </div>
-          </div>
-        </ElFormItem>
-        <ElFormItem label="逻辑群组" required>
-          <ElSelect
-            v-model="existingBindingGroupId"
-            filterable
-            class="w-full"
-            placeholder="请选择此真实 QQ 群对应的逻辑群组"
-            no-data-text="暂无可登记此会话的逻辑群组"
-            :disabled="existingBindingSaving"
-          >
-            <ElOption
-              v-for="group in discoveredGroupCandidates"
-              :key="group.id"
-              :value="group.id"
-              :label="`${group.name}（${group.code}）${group.enabled ? '' : ' · 已停用'}`"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem v-if="existingGroupReady" label="同步成员">
-          <ElSwitch v-model="existingBindingSyncMembers" :disabled="existingBindingSaving" />
-        </ElFormItem>
-        <ElAlert
-          v-if="existingBindingGroupId && !existingGroupReady"
-          title="此群还未登记该平台的群聊。确认是同一个真实 QQ 群后，先保存群聊标识。"
-          type="info"
-          :closable="false"
-        />
-      </ElForm>
-      <template #footer>
-        <ElButton :disabled="existingBindingSaving" @click="existingBindingVisible = false">
-          取消
-        </ElButton>
-        <ElButton
-          v-if="existingBindingGroupId && !existingGroupReady"
-          type="primary"
-          @click="registerDiscoveredConversation"
-          >登记群聊</ElButton
-        >
-        <ElButton
-          v-else
-          type="primary"
-          :disabled="!existingBindingGroupId"
-          :loading="existingBindingSaving"
-          @click="bindToExistingGroup"
-        >
-          绑定
-        </ElButton>
       </template>
     </ElDialog>
 
@@ -492,8 +405,19 @@
       :width="memberDialogWidth"
     >
       <div class="group-member-toolbar">
+        <ElInput
+          v-model="memberSearch"
+          clearable
+          aria-label="搜索成员"
+          placeholder="搜索 QQ 号或成员 OpenID"
+          class="group-member-search"
+        >
+          <template #prefix><ArtSvgIcon icon="ri:search-line" /></template>
+        </ElInput>
         <ElButton
-          v-if="memberGroup && hasAuth('bot:group:update')"
+          v-if="memberGroup"
+          class="group-member-refresh"
+          :disabled="membersLoading"
           :loading="refreshingGroupId === memberGroup.id"
           @click="refreshMembers(memberGroup)"
         >
@@ -501,20 +425,13 @@
           刷新成员
         </ElButton>
       </div>
-      <ElAlert
-        v-if="memberGroup && memberRefreshResults[memberGroup.id]"
-        :title="memberRefreshDescription(memberRefreshResults[memberGroup.id])"
-        type="info"
-        :closable="false"
-        class="mb-2"
-      />
       <ArtTable
         :loading="membersLoading"
         loading-mode="skeleton"
-        v-if="membersLoading || members.length"
-        :data="members"
+        v-if="membersLoading || filteredMembers.length"
+        :data="filteredMembers"
         :columns="memberColumns"
-        height="min(58vh, 620px)"
+        :max-height="memberTableMaxHeight"
         row-key="id"
         class="member-table"
       >
@@ -526,11 +443,6 @@
             {{ row.memberOpenid || '-' }}
           </ElText>
         </template>
-        <template #kookId="{ row }">
-          <ElText truncated :title="row.kookId || '-'">
-            {{ row.kookId || '-' }}
-          </ElText>
-        </template>
         <template #qqBoundAt="{ row }">{{ formatDateTime(row.qqBoundAt) }}</template>
         <template #points="{ row }">
           <ElInputNumber
@@ -540,39 +452,34 @@
             :precision="0"
             controls-position="right"
             size="small"
-            :disabled="!hasAuth('bot:group:update') || memberPointsSavingId === row.id"
-            @change="updateMemberPoints(row)"
+            :disabled="!hasAuth('bot:group:update') || memberPointsSavingId !== undefined"
+            @change="(points, previous) => updateMemberPoints(row, points, previous)"
           />
-        </template>
-        <template #memberRole="{ row }">
-          <ElSelect
-            v-model="row.memberRole"
-            class="member-role-select"
-            size="small"
-            :disabled="!hasAuth('bot:group:update')"
-            :loading="memberSavingId === row.id"
-            @change="updateMember(row)"
-          >
-            <ElOption label="群主" value="OWNER" />
-            <ElOption label="管理员" value="ADMIN" />
-            <ElOption label="成员" value="MEMBER" />
-          </ElSelect>
         </template>
         <template #enabled="{ row }">
           <ElSwitch
-            v-model="row.enabled"
-            :disabled="!hasAuth('bot:group:update')"
+            :model-value="row.enabled"
+            :disabled="!hasAuth('bot:group:update') || memberSavingId !== undefined"
             :loading="memberSavingId === row.id"
-            @change="updateMember(row)"
+            @change="updateMember(row, $event === true)"
           />
         </template>
-        <template #subscriptions="{ row }">
+        <template #memberActions="{ row }">
           <ElButton v-auth="'bot:group:view'" type="primary" link @click="openSubscriptions(row)"
             >订阅管理</ElButton
           >
+          <ElButton
+            v-auth="'bot:group:delete'"
+            type="danger"
+            link
+            :loading="memberDeletingId === row.id"
+            @click="removeMember(row)"
+          >
+            删除
+          </ElButton>
         </template>
       </ArtTable>
-      <ElEmpty v-if="!membersLoading && members.length === 0" description="暂无成员记录" />
+      <ElEmpty v-else :description="members.length ? '未找到匹配的成员' : '暂无成员记录'" />
     </ElDialog>
     <MemberSubscriptionsDialog
       v-model="subscriptionsVisible"
@@ -584,20 +491,19 @@
 </template>
 
 <script setup lang="ts">
+  import ArtRecordCard from '@/components/core/cards/art-record-card/index.vue'
   import MemberSubscriptionsDialog from './modules/member-subscriptions-dialog.vue'
   import GroupNotificationDialog from './modules/group-notification-dialog.vue'
-  import GroupDiscoveryDialog from './modules/group-discovery-dialog.vue'
   import GroupBindingList from './modules/group-binding-list.vue'
-  import { waitAdminTask } from '@/api/admin-task'
   import {
     fetchBindBotGroupBot,
     fetchCreateBotGroup,
     fetchDeleteBotGroup,
-    fetchDiscoverBotGroups,
+    fetchDeleteBotGroupMember,
     fetchGetBotGroupList,
+    fetchGetBotTemplateThemes,
     fetchGetBotGroupMembers,
     fetchGetBotInstanceList,
-    fetchRefreshBotGroupMembers,
     fetchPreviewBotGroupBinding,
     fetchPreviewBotGroupBindingUpdate,
     fetchPreviewBotGroupUpdate,
@@ -608,15 +514,18 @@
     fetchUpdateBotGroupMemberPoints
   } from '@/api/bot-management'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
+  import ArtTableActions from '@/components/core/tables/art-table-actions/index.vue'
   import ArtTableViewSwitcher from '@/components/core/tables/art-table-view-switcher/index.vue'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useRouteDataLoader } from '@/hooks/core/useRouteDataLoader'
+  import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { useTableViewMode } from '@/hooks/core/useTableViewMode'
   import { ElMessage, ElMessageBox } from 'element-plus'
-  import { computed, h, ref } from 'vue'
+  import { computed, h, onMounted, onUnmounted, ref } from 'vue'
   import type { ColumnOption } from '@/types'
   import { useWindowSize } from '@vueuse/core'
   import { mergeReactiveList } from '@/utils/collection/mergeByKey'
+  import { mittBus } from '@/utils/sys'
 
   defineOptions({ name: 'BotGroupManagement' })
   const notificationVisible = ref(false)
@@ -629,27 +538,24 @@
 
   type BotGroup = Api.BotManage.BotGroup
   type BotInstance = Api.BotManage.BotInstance
-  type BotDiscovery = Api.BotManage.BotScopeDiscovery
-  type BotDiscoveryScope = Api.BotManage.BotScopeDiscoveryScope
   type BotGroupMember = Api.BotManage.BotGroupMember
   type Platform = Api.BotManage.BotPlatform
 
   const { hasAuth } = useAuth()
-  const { viewMode, effectiveView, tableHeaderLayout } = useTableViewMode('card', {
-    tableHeaderLayout: 'refresh,fullscreen,settings'
-  })
-  const { width: viewportWidth } = useWindowSize()
+  const { viewMode, effectiveView, tableHeaderLayout } = useTableViewMode('card')
+  const tableControlsTarget = ref<HTMLElement | null>(null)
+  const { width: viewportWidth, height: viewportHeight } = useWindowSize()
   const loading = ref(true)
   const saving = ref(false)
   const updatingGroupId = ref<number>()
   const deletingGroupId = ref<number>()
   const refreshingGroupId = ref<number>()
-  const memberRefreshResults = ref<Record<number, Api.BotManage.BotGroupMemberRefresh>>({})
   const unbindingId = ref<number>()
   const bindingSavingIds = ref(new Set<number>())
   const routingGroupId = ref<number>()
   const memberSavingId = ref<number>()
   const memberPointsSavingId = ref<number>()
+  const memberDeletingId = ref<number>()
   const groups = ref<BotGroup[]>([])
   const routingGroup = computed(() =>
     groups.value.find((group) => group.id === routingGroupId.value)
@@ -657,69 +563,69 @@
   const instances = ref<BotInstance[]>([])
   const editing = ref<BotGroup>()
   const groupForm = ref<Api.BotManage.BotGroupCreateRequest>()
+  const themes = ref<Api.BotManage.BotTemplateTheme[]>([])
   const groupDialogVisible = ref(false)
   const bindingGroup = ref<BotGroup>()
-  const pendingBinding = ref<Api.BotManage.BotGroupBotSaveRequest>()
   const bindForm = ref<Api.BotManage.BotGroupBotSaveRequest>()
   const bindDialogVisible = ref(false)
-  const discoveryVisible = ref(false)
-  const discoveryLoading = ref(false)
-  const discoveries = ref<BotDiscovery[]>([])
-  const existingBinding = ref<{ bot: BotDiscovery; scope: BotDiscoveryScope }>()
-  const existingBindingGroupId = ref<number>()
-  const existingBindingSyncMembers = ref(true)
-  const existingBindingVisible = ref(false)
-  const existingBindingSaving = ref(false)
   const memberGroup = ref<BotGroup>()
   const members = ref<BotGroupMember[]>([])
+  const memberSearch = ref('')
+  const filteredMembers = computed(() => {
+    const keyword = memberSearch.value.trim().toLowerCase()
+    if (!keyword) return members.value
+    return members.value.filter(
+      (member) =>
+        member.qqId?.toLowerCase().includes(keyword) ||
+        member.memberOpenid?.toLowerCase().includes(keyword)
+    )
+  })
   const membersVisible = ref(false)
   const membersLoading = ref(false)
-  const expandedGroupIds = ref<number[]>([])
+  let memberLoadSequence = 0
+  const expandedGroupIds = ref(new Set<number>())
+  const visitedGroupIds = ref(new Set<number>())
+  const memberTableMaxHeight = computed(() =>
+    Math.max(160, Math.min(620, Math.floor(viewportHeight.value * 0.58)))
+  )
   const memberDialogWidth = computed(() => {
     if (viewportWidth.value <= 768) return 'calc(100vw - 24px)'
     if (viewportWidth.value <= 0) return 'calc(100vw - 32px)'
-    return `${Math.max(320, Math.min(1500, viewportWidth.value - 64))}px`
+    return `${Math.max(1080, Math.min(1500, viewportWidth.value - 64))}px`
   })
-  const groupColumns: ColumnOption[] = [
-    { prop: 'id', label: 'ID', width: 80 },
-    { prop: 'code', label: '群组编码', minWidth: 170 },
-    { prop: 'name', label: '群组名称', minWidth: 180 },
-    { prop: 'description', label: '说明', minWidth: 220, showOverflowTooltip: true },
-    { prop: 'bots', label: '机器人绑定', width: 120, useSlot: true },
-    { prop: 'memberCount', label: '成员数', width: 100, useSlot: true },
-    { prop: 'enabled', label: '状态', width: 100, useSlot: true },
-    { prop: 'operation', label: '操作', width: 190, fixed: 'right', useSlot: true }
-  ]
+  const { columnChecks: groupColumnChecks, columns: groupColumns } = useTableColumns<BotGroup>(
+    () => [
+      { prop: 'id', label: 'ID', width: 90 },
+      { prop: 'name', label: '群组名称', minWidth: 180 },
+      { prop: 'description', label: '说明', minWidth: 220, showOverflowTooltip: true },
+      {
+        prop: 'qqOfficialGroupOpenid',
+        label: '群 OpenID',
+        minWidth: 170,
+        showOverflowTooltip: true
+      },
+      { prop: 'bots', label: '机器人绑定', width: 120, useSlot: true },
+      { prop: 'memberCount', label: '成员数', width: 100, useSlot: true },
+      { prop: 'enabled', label: '状态', width: 100, useSlot: true },
+      { prop: 'operation', label: '操作', width: 208, fixed: 'right', useSlot: true }
+    ]
+  )
   const memberColumns: ColumnOption[] = [
-    { prop: 'id', label: 'ID', width: 72 },
-    { prop: 'qqId', label: 'QQ 号', width: 96, useSlot: true },
-    { prop: 'memberOpenid', label: 'QQ 官方成员 OpenID', width: 180, useSlot: true },
-    { prop: 'kookId', label: 'KOOK 用户 ID', width: 160, useSlot: true },
-    { prop: 'qqBoundAt', label: '绑定时间', width: 170, useSlot: true },
-    { prop: 'displayName', label: '昵称', width: 130, showOverflowTooltip: true },
-    { prop: 'points', label: '当前积分', width: 120, useSlot: true },
-    { prop: 'totalEarned', label: '累计获得', width: 92 },
-    { prop: 'totalSpent', label: '累计消费', width: 92 },
-    { prop: 'memberRole', label: '群组角色', width: 115, useSlot: true },
-    { prop: 'enabled', label: '启用', width: 72, useSlot: true },
-    { prop: 'subscriptions', label: '订阅', width: 100, fixed: 'right', useSlot: true }
+    { prop: 'qqId', label: 'QQ 号', minWidth: 112, useSlot: true },
+    { prop: 'memberOpenid', label: 'QQ 官方成员 OpenID', minWidth: 250, useSlot: true },
+    { prop: 'qqBoundAt', label: '绑定时间', minWidth: 170, useSlot: true },
+    { prop: 'points', label: '当前积分', minWidth: 120, useSlot: true },
+    { prop: 'totalEarned', label: '累计获得', minWidth: 104 },
+    { prop: 'totalSpent', label: '累计消费', minWidth: 104 },
+    { prop: 'enabled', label: '启用', minWidth: 72, useSlot: true },
+    { prop: 'memberActions', label: '操作', minWidth: 220, fixed: 'right', useSlot: true }
   ]
 
-  const officialInstances = computed(() =>
-    instances.value.filter((instance) => instance.platform === 'QQ_OFFICIAL')
-  )
   const hasBinding = (group: BotGroup | undefined, platform: Platform) =>
     group?.bots.some((binding) => binding.platform === platform) ?? false
 
-  const conversationKey = (group: BotGroup | undefined, platform: Platform, instanceId: number) =>
-    platform === 'ONEBOT'
-      ? group?.oneBotGroupId
-      : group?.qqOfficialBotInstanceId === instanceId
-        ? group.qqOfficialGroupOpenid
-        : undefined
-
   const canBind = (group: BotGroup | undefined, platform: Platform, instanceId: number) =>
-    Boolean(conversationKey(group, platform, instanceId)) &&
+    Boolean(group?.oneBotGroupId) &&
     !group?.bots.some((binding) => binding.botInstanceId === instanceId) &&
     (platform !== 'QQ_OFFICIAL' || !hasBinding(group, platform))
 
@@ -731,33 +637,6 @@
   const bindInstance = computed(() =>
     availableInstances.value.find((instance) => instance.id === bindForm.value?.botInstanceId)
   )
-  const discoveredGroupCandidates = computed(() => {
-    const discovery = existingBinding.value
-    if (!discovery) return []
-    const { bot, scope } = discovery
-    return groups.value.filter((group) => {
-      if (scope.scopeId != null && scope.scopeId !== group.id) return false
-      if (conversationKey(group, bot.platform, bot.botInstanceId) === scope.scopeKey) {
-        return canBind(group, bot.platform, bot.botInstanceId)
-      }
-      return bot.platform === 'ONEBOT' ? !group.oneBotGroupId : !group.qqOfficialGroupOpenid
-    })
-  })
-  const selectedDiscoveredGroup = computed(() =>
-    discoveredGroupCandidates.value.find((group) => group.id === existingBindingGroupId.value)
-  )
-  const existingGroupReady = computed(() => {
-    const discovery = existingBinding.value
-    return Boolean(
-      discovery &&
-        conversationKey(
-          selectedDiscoveredGroup.value,
-          discovery.bot.platform,
-          discovery.bot.botInstanceId
-        ) === discovery.scope.scopeKey
-    )
-  })
-
   const platformLabel = (platform: Platform) => (platform === 'QQ_OFFICIAL' ? 'QQ 官方' : 'OneBot')
 
   const formatDateTime = (value?: string) => {
@@ -775,23 +654,20 @@
     loadingPromise = (async () => {
       loading.value = true
       try {
-        const [groupList, instanceList] = await Promise.all([
+        const [groupList, instanceList, themeList] = await Promise.all([
           fetchGetBotGroupList(),
-          fetchGetBotInstanceList()
+          fetchGetBotInstanceList(),
+          fetchGetBotTemplateThemes()
         ])
+        themes.value = themeList
         mergeReactiveList(groups.value, groupList, 'id')
+        const availableGroupIds = new Set(groupList.map(({ id }) => id))
+        for (const id of visitedGroupIds.value) {
+          if (availableGroupIds.has(id)) continue
+          visitedGroupIds.value.delete(id)
+          expandedGroupIds.value.delete(id)
+        }
         mergeReactiveList(instances.value, instanceList, 'id')
-        discoveries.value.forEach((bot) => {
-          bot.scopes.forEach((scope) => {
-            const registered = groupList.find(
-              (group) => conversationKey(group, bot.platform, bot.botInstanceId) === scope.scopeKey
-            )
-            scope.added =
-              registered?.bots.some((binding) => binding.botInstanceId === bot.botInstanceId) ??
-              false
-            scope.scopeId = registered?.id
-          })
-        })
       } finally {
         loading.value = false
       }
@@ -801,55 +677,56 @@
     return loadingPromise
   }
 
+  const reloadThemes = async (form: Api.BotManage.BotGroupCreateRequest) => {
+    themes.value = await fetchGetBotTemplateThemes()
+    if (groupForm.value === form && !form.templateThemeId) {
+      form.templateThemeId = themes.value.find((theme) => theme.defaultTheme)?.id ?? 0
+    }
+  }
+
   const openCreate = () => {
     editing.value = undefined
-    pendingBinding.value = undefined
-    groupForm.value = { code: '', name: '', description: '', enabled: true }
+    groupForm.value = {
+      name: '',
+      description: '',
+      enabled: true,
+      templateThemeId: themes.value.find((theme) => theme.defaultTheme)?.id ?? 0
+    }
     groupDialogVisible.value = true
+    void reloadThemes(groupForm.value).catch(() => undefined)
   }
 
   const openEdit = (group: BotGroup) => {
     editing.value = group
-    pendingBinding.value = undefined
     groupForm.value = {
-      code: group.code,
       name: group.name,
       description: group.description,
       enabled: group.enabled,
-      ...conversationFields(group)
+      oneBotGroupId: group.oneBotGroupId,
+      templateThemeId: group.templateThemeId
     }
     groupDialogVisible.value = true
+    void reloadThemes(groupForm.value).catch(() => undefined)
   }
 
-  const conversationFields = (value: Api.BotManage.BotGroupConversation) => ({
-    oneBotGroupId: value.oneBotGroupId,
-    qqOfficialGroupOpenid: value.qqOfficialGroupOpenid,
-    qqOfficialBotInstanceId: value.qqOfficialBotInstanceId
-  })
-
   const saveGroup = async () => {
-    if (!groupForm.value?.name.trim() || (!editing.value && !groupForm.value.code.trim())) {
-      ElMessage.warning('请填写群组编码和名称')
+    const form = groupForm.value
+    if (!form?.name.trim()) {
+      ElMessage.warning('请填写群组名称')
+      return
+    }
+    if (!form.templateThemeId) {
+      ElMessage.warning('请选择图片主题')
       return
     }
     saving.value = true
     try {
       if (editing.value) {
-        const saved = await saveGroupUpdate(editing.value.id, {
-          name: groupForm.value.name,
-          description: groupForm.value.description,
-          enabled: groupForm.value.enabled,
-          ...conversationFields(groupForm.value)
-        })
+        const saved = await saveGroupUpdate(editing.value.id, form)
         if (!saved) return
       } else {
-        await fetchCreateBotGroup({
-          ...groupForm.value,
-          code: groupForm.value.code.trim().toLowerCase(),
-          binding: pendingBinding.value
-        })
+        await fetchCreateBotGroup(form)
       }
-      pendingBinding.value = undefined
       groupDialogVisible.value = false
       ElMessage.success('群组已保存')
       await loadGroups(true)
@@ -858,25 +735,21 @@
     }
   }
 
-  const updateGroup = async (group: BotGroup) => {
+  const updateGroup = async (group: BotGroup, enabled: boolean) => {
+    if (updatingGroupId.value !== undefined) return
     updatingGroupId.value = group.id
     try {
       const saved = await saveGroupUpdate(group.id, {
         name: group.name,
         description: group.description,
-        enabled: group.enabled,
-        ...conversationFields(group)
+        enabled,
+        templateThemeId: group.templateThemeId,
+        oneBotGroupId: group.oneBotGroupId
       })
-      if (!saved) {
-        group.enabled = !group.enabled
-        return
-      }
+      if (!saved) return
+      group.enabled = enabled
       ElMessage.success('群组状态已更新')
       await loadGroups(true)
-    } catch (error) {
-      // 开关是乐观更新，请求失败时恢复页面状态。
-      group.enabled = !group.enabled
-      throw error
     } finally {
       updatingGroupId.value = undefined
     }
@@ -904,9 +777,8 @@
 
   const openBind = (group: BotGroup) => {
     bindingGroup.value = group
-    pendingBinding.value = undefined
     const first = availableInstances.value[0]
-    bindForm.value = { botInstanceId: first?.id || 0, enabled: true, syncMembers: true }
+    bindForm.value = { botInstanceId: first?.id || 0, enabled: true }
     bindDialogVisible.value = true
   }
 
@@ -1013,200 +885,180 @@
     }
   }
 
-  const memberRefreshDescription = (result: Api.BotManage.BotGroupMemberRefresh) => {
-    if (!result.completeBindings && !result.partialBindings && !result.unavailableBindings)
-      return '当前群组没有启用的机器人群绑定'
-    if (!result.completeBindings && !result.partialBindings)
-      return '渠道暂未返回成员名单。QQ 官方群可通过群消息观察或使用「绑定 QQ号」登记成员。'
-    return `已同步 ${result.observedMembers} 条平台成员记录 · 完整 ${result.completeBindings}、部分 ${result.partialBindings}、不可用 ${result.unavailableBindings} 个绑定`
+  const isCurrentMemberGroup = (groupId: number) =>
+    membersVisible.value && memberGroup.value?.id === groupId
+
+  const loadMemberRows = async (group: BotGroup) => {
+    const sequence = isCurrentMemberGroup(group.id) ? ++memberLoadSequence : undefined
+    if (sequence !== undefined) membersLoading.value = true
+    try {
+      const result = await fetchGetBotGroupMembers(group.id)
+      if (sequence === undefined || sequence === memberLoadSequence) {
+        group.memberCount = result.length
+        if (sequence !== undefined && isCurrentMemberGroup(group.id)) members.value = result
+      }
+    } finally {
+      if (sequence === memberLoadSequence) membersLoading.value = false
+    }
   }
 
   const refreshMembers = async (group: BotGroup) => {
-    if (refreshingGroupId.value === group.id) return
+    if (refreshingGroupId.value !== undefined) return
     refreshingGroupId.value = group.id
     try {
-      const submission = await fetchRefreshBotGroupMembers(group.id)
-      const { result } = await waitAdminTask<Api.BotManage.BotGroupMemberRefresh>(
-        submission.taskId,
-        () => {}
-      )
-      if (result) {
-        memberRefreshResults.value[group.id] = result
-        const message = memberRefreshDescription(result)
-        if (!result.completeBindings || result.partialBindings || result.unavailableBindings)
-          ElMessage.warning(message)
-        else ElMessage.success(message)
-      }
-      await loadGroups(true)
-      if (membersVisible.value && memberGroup.value?.id === group.id) {
-        memberGroup.value = groups.value.find((item) => item.id === group.id) || group
-        members.value = await fetchGetBotGroupMembers(group.id)
-      }
+      await loadMemberRows(group)
+      ElMessage.success('成员列表已刷新')
     } finally {
       refreshingGroupId.value = undefined
     }
   }
 
-  const openDiscovery = () => {
-    discoveryVisible.value = true
-    return refreshDiscoveries()
-  }
-
-  const refreshDiscoveries = async () => {
-    if (discoveryLoading.value) return
-    discoveryLoading.value = true
+  const removeMember = async (member: BotGroupMember) => {
+    const group = memberGroup.value
+    if (!group) return
+    await ElMessageBox.confirm('删除该成员及其积分和订阅记录？', '删除成员', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消'
+    })
+    memberDeletingId.value = member.id
     try {
-      const submission = await fetchDiscoverBotGroups()
-      const event = await waitAdminTask<BotDiscovery[]>(submission.taskId, () => {})
-      discoveries.value = event.result || []
-      await loadGroups(true)
-      if (membersVisible.value && memberGroup.value) {
-        const groupId = memberGroup.value.id
-        memberGroup.value = groups.value.find((item) => item.id === groupId) || memberGroup.value
-        members.value = await fetchGetBotGroupMembers(groupId)
+      await fetchDeleteBotGroupMember(group.id, member.id)
+      group.memberCount = Math.max(0, group.memberCount - 1)
+      if (isCurrentMemberGroup(group.id)) {
+        members.value = members.value.filter((row) => row.id !== member.id)
+        if (membersLoading.value) await loadMemberRows(group)
       }
+      ElMessage.success('成员已删除')
     } finally {
-      discoveryLoading.value = false
+      memberDeletingId.value = undefined
     }
   }
 
-  const createFromDiscovery = (bot: BotDiscovery, scope: BotDiscoveryScope) => {
-    const suffix = scope.scopeKey
-      .replace(/[^a-zA-Z0-9]+/g, '')
-      .toLowerCase()
-      .slice(-12)
-    const code = `${bot.platform.toLowerCase()}_${suffix || Date.now()}`.slice(0, 64)
-    const name = scope.displayName || `${platformLabel(bot.platform)} ${scope.scopeKey}`
-    editing.value = undefined
-    groupForm.value = {
-      code,
-      name,
-      enabled: true,
-      ...(bot.platform === 'ONEBOT'
-        ? { oneBotGroupId: scope.scopeKey }
-        : { qqOfficialGroupOpenid: scope.scopeKey, qqOfficialBotInstanceId: bot.botInstanceId })
-    }
-    bindingGroup.value = undefined
-    pendingBinding.value = discoveryBinding(bot)
-    groupDialogVisible.value = true
-  }
-
-  const discoveryBinding = (bot: BotDiscovery): Api.BotManage.BotGroupBotSaveRequest => ({
-    botInstanceId: bot.botInstanceId,
-    enabled: true,
-    syncMembers: bot.platform === 'ONEBOT'
-  })
-
-  const openBindExisting = (bot: BotDiscovery, scope: BotDiscoveryScope) => {
-    existingBinding.value = { bot, scope }
-    existingBindingGroupId.value = scope.scopeId ?? undefined
-    existingBindingSyncMembers.value = bot.platform === 'ONEBOT'
-    existingBindingVisible.value = true
-  }
-
-  const registerDiscoveredConversation = () => {
-    const group = selectedDiscoveredGroup.value
-    const discovery = existingBinding.value
-    if (!group || !discovery) return
-    existingBindingVisible.value = false
-    openEdit(group)
-    if (!groupForm.value) return
-    if (discovery.bot.platform === 'ONEBOT') {
-      groupForm.value.oneBotGroupId = discovery.scope.scopeKey
-    } else {
-      groupForm.value.qqOfficialBotInstanceId = discovery.bot.botInstanceId
-      groupForm.value.qqOfficialGroupOpenid = discovery.scope.scopeKey
-    }
-  }
-
-  const bindToExistingGroup = async () => {
-    if (
-      !existingBinding.value ||
-      !existingBindingGroupId.value ||
-      !existingGroupReady.value ||
-      existingBindingSaving.value
-    ) {
-      return
-    }
-    existingBindingSaving.value = true
-    try {
-      const { bot, scope } = existingBinding.value
-      const groupId = existingBindingGroupId.value
-      const saved = await saveGroupBinding(groupId, {
-        ...discoveryBinding(bot),
-        syncMembers: existingBindingSyncMembers.value
-      })
-      if (!saved) return
-      scope.added = true
-      scope.scopeId = groupId
-      existingBindingVisible.value = false
-      ElMessage.success('机器人已绑定')
-      await loadGroups(true)
-    } finally {
-      existingBindingSaving.value = false
-    }
-  }
-
-  const isGroupExpanded = (groupId: number) => expandedGroupIds.value.includes(groupId)
+  const isGroupExpanded = (groupId: number) => expandedGroupIds.value.has(groupId)
 
   const toggleGroup = (groupId: number) => {
-    expandedGroupIds.value = isGroupExpanded(groupId)
-      ? expandedGroupIds.value.filter((id) => id !== groupId)
-      : [...expandedGroupIds.value, groupId]
+    if (expandedGroupIds.value.delete(groupId)) return
+    visitedGroupIds.value.add(groupId)
+    expandedGroupIds.value.add(groupId)
   }
 
   const showMembers = async (group: BotGroup) => {
+    if (!isCurrentMemberGroup(group.id)) {
+      members.value = []
+      memberSearch.value = ''
+    }
     memberGroup.value = group
     membersVisible.value = true
-    membersLoading.value = true
-    try {
-      members.value = await fetchGetBotGroupMembers(group.id)
-    } finally {
-      membersLoading.value = false
-    }
+    await loadMemberRows(group)
   }
 
-  const updateMember = async (member: BotGroupMember) => {
-    if (!memberGroup.value) return
+  const updateMember = async (member: BotGroupMember, enabled: boolean) => {
+    const groupId = memberGroup.value?.id
+    if (!groupId || memberSavingId.value !== undefined) return
     memberSavingId.value = member.id
     try {
-      await fetchUpdateBotGroupMember(memberGroup.value.id, member.id, {
-        displayName: member.displayName,
-        memberRole: member.memberRole,
-        enabled: member.enabled
-      })
+      await fetchUpdateBotGroupMember(groupId, member.id, { enabled })
+      const group = memberGroup.value
+      if (group && isCurrentMemberGroup(groupId)) {
+        const current = members.value.find((item) => item.id === member.id)
+        if (current) current.enabled = enabled
+        if (membersLoading.value) await loadMemberRows(group)
+      }
       ElMessage.success('成员配置已更新')
-      members.value = await fetchGetBotGroupMembers(memberGroup.value.id)
-      await loadGroups(true)
     } finally {
       memberSavingId.value = undefined
     }
   }
 
-  const updateMemberPoints = async (member: BotGroupMember) => {
-    if (!memberGroup.value || member.points < 0) return
+  const updateMemberPoints = async (
+    member: BotGroupMember,
+    points: number | undefined,
+    previous: number | undefined
+  ) => {
+    const group = memberGroup.value
+    if (
+      !group ||
+      memberPointsSavingId.value !== undefined ||
+      points === undefined ||
+      !Number.isSafeInteger(points) ||
+      points < 0
+    ) {
+      if (previous !== undefined) member.points = previous
+      return
+    }
     memberPointsSavingId.value = member.id
     try {
-      await fetchUpdateBotGroupMemberPoints(memberGroup.value.id, member.id, {
-        points: member.points
-      })
+      try {
+        await fetchUpdateBotGroupMemberPoints(group.id, member.id, { points })
+      } catch (error) {
+        if (previous !== undefined) member.points = previous
+        throw error
+      }
       ElMessage.success('成员积分已更新')
-      members.value = await fetchGetBotGroupMembers(memberGroup.value.id)
-    } catch (error) {
-      members.value = await fetchGetBotGroupMembers(memberGroup.value.id)
-      throw error
+      if (isCurrentMemberGroup(group.id)) await loadMemberRows(group)
     } finally {
       memberPointsSavingId.value = undefined
     }
   }
 
   useRouteDataLoader(loadGroups)
+
+  const refreshGroupsAfterThemeDelete = async () => {
+    await loadingPromise?.catch(() => undefined)
+    await loadGroups(true).catch(() => undefined)
+  }
+  onMounted(() => mittBus.on('botTemplateThemeDeleted', refreshGroupsAfterThemeDelete))
+  onUnmounted(() => mittBus.off('botTemplateThemeDeleted', refreshGroupsAfterThemeDelete))
 </script>
 
 <style scoped lang="scss">
   .bot-group-page {
     .group-page-shell {
+      overflow: hidden;
       border-radius: calc(var(--custom-radius) + 2px) !important;
+    }
+
+    :deep(#art-table-header > div:last-child) {
+      align-items: flex-start;
+    }
+
+    .group-header-actions {
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .group-header-buttons,
+    .group-view-controls,
+    .group-table-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .group-header-buttons :deep(.el-button) {
+      margin-left: 0;
+    }
+
+    .group-table-controls :deep(.button) {
+      margin: 0;
+    }
+
+    .group-view-controls :deep(.art-table-view-switcher) {
+      padding-left: 0;
+      margin-left: 0;
+      border-left: 0;
+    }
+
+    .group-list {
+      flex: 1;
+      min-height: 0;
+      padding: 8px 4px 4px;
+      overflow: auto;
+      scrollbar-gutter: stable;
     }
 
     .group-card-list,
@@ -1218,29 +1070,14 @@
     .group-loading-card {
       min-height: 132px;
       padding: 20px;
-      background: var(--default-box-color);
-      border: 1px solid var(--art-card-border, var(--default-border));
-      border-radius: calc(var(--custom-radius) + 2px);
     }
 
     .group-panel {
-      overflow: hidden;
       cursor: pointer;
-      background: var(--default-box-color);
-      border: 1px solid var(--art-card-border, var(--default-border));
-      border-radius: calc(var(--custom-radius) + 2px) !important;
-      transition:
-        transform 0.2s ease,
-        border-color 0.15s ease,
-        box-shadow 0.15s ease;
 
-      &:hover,
-      &:focus-visible,
-      &.is-expanded {
-        border-color: var(--theme-color);
-        outline: none;
-        box-shadow: 0 2px 8px rgb(0 0 0 / 5%);
-        transform: translateY(-2px);
+      &:focus-visible {
+        outline: 2px solid var(--el-color-primary);
+        outline-offset: -2px;
       }
     }
 
@@ -1262,11 +1099,6 @@
       flex-wrap: wrap;
       gap: 8px 10px;
       align-items: center;
-    }
-
-    .group-code {
-      font-size: 12px;
-      color: var(--art-gray-600);
     }
 
     .group-panel-summary {
@@ -1316,23 +1148,24 @@
       border-top: 1px solid var(--art-card-border, var(--default-border));
     }
 
-    .group-panel-content-transition {
+    .group-panel-fold {
       display: grid;
       grid-template-rows: 0fr;
       opacity: 0;
       transition:
-        grid-template-rows 0.26s cubic-bezier(0.4, 0, 0.2, 1),
-        opacity 0.18s ease;
+        grid-template-rows 240ms cubic-bezier(0.25, 0.7, 0.3, 1),
+        opacity 180ms ease;
 
-      .group-panel-content {
-        min-height: 0;
-        overflow: hidden;
-      }
-
-      &.is-expanded {
+      &.is-open {
         grid-template-rows: 1fr;
         opacity: 1;
       }
+    }
+
+    .group-panel-fold__clip {
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
     }
 
     .group-panel-toolbar {
@@ -1360,8 +1193,20 @@
 
   .group-member-toolbar {
     display: flex;
-    justify-content: flex-end;
-    margin-bottom: 8px;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .group-member-search {
+    flex: 1;
+    min-width: 0;
+    max-width: 320px;
+  }
+
+  .group-member-refresh {
+    flex: none;
+    margin-left: auto;
   }
 
   :global(.el-dialog.member-dialog) {
@@ -1374,17 +1219,23 @@
     overflow-x: auto;
   }
 
-  :global(.el-dialog.member-dialog .member-table .el-table) {
-    flex: 0 0 auto;
-    min-width: 1320px;
+  .member-table,
+  .member-table :deep(.el-table),
+  .member-table :deep(.art-mobile-table-cards) {
+    flex: 0 1 auto;
+  }
+
+  .member-table {
+    min-width: 1152px;
+  }
+
+  .member-table :deep(.art-mobile-table-cards) {
+    max-height: min(58vh, 620px);
+    overflow-y: auto;
   }
 
   :global(.el-dialog.member-dialog .member-points-input) {
     width: 112px;
-  }
-
-  :global(.el-dialog.member-dialog .member-role-select) {
-    width: 104px;
   }
 
   :global(.el-dialog.member-dialog .el-input-number),
@@ -1422,6 +1273,22 @@
 
       .group-panel-footer {
         padding: 0 18px 16px;
+      }
+    }
+  }
+
+  @media (width <= 640px) {
+    .bot-group-page {
+      height: var(--art-full-height);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bot-group-page {
+      .group-panel,
+      .group-panel-fold,
+      .group-expand-icon {
+        transition: none;
       }
     }
   }

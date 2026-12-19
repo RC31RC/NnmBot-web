@@ -4,6 +4,8 @@ import { formatWorldTimestamp } from './use-world-clock'
 export enum WorldStateBountySupplementStatus {
   OfficialOnly = 'OFFICIAL_ONLY',
   OfficialJobsProvided = 'official_jobs_provided',
+  FornaxWiki = 'fornax_wiki',
+  OfficialRotationOnly = 'official_rotation_only',
   ExpiryMatchesOfficial = 'expiry_matches_official_php',
   ExpiryMismatchNotMerged = 'expiry_mismatch_not_merged',
   NoSupplementalJobs = 'no_supplemental_jobs',
@@ -47,6 +49,8 @@ export const worldDataLabels: Record<string, string> = {
   modifier: '变体',
   name: '名称',
   node: '节点',
+  eventNodeKey: '临时活动入口编码',
+  victimNode: '受袭节点',
   nodeReference: '节点键',
   essenceAmount: '预估精华/小时',
   efficiencyGrade: '效率等级',
@@ -236,6 +240,7 @@ export const worldDataLabels: Record<string, string> = {
   systemName: '所在星球或星系名称',
   baseMissionType: '星图基础任务',
   baseFaction: '星图基础阵营',
+  nodeLevel: '节点基础等级',
   windowSource: '时间来源',
   offeringStatus: '供应方式',
   typeDescription: '科研类型说明',
@@ -269,8 +274,9 @@ export const worldDataLabels: Record<string, string> = {
   upgradeType: '全局增益类型',
   operationType: '增益数值的运算类型',
   discount: '折扣比例',
-  regularOverride: '覆盖后的普通货币价格',
-  premiumOverride: '覆盖后的白金价格',
+  regularOverride: '现金价格（游戏币）',
+  premiumOverride: '白金价格',
+  prices: '价格',
   shownInMarket: '是否在商城显示',
   featured: '是否为精选项目',
   popular: '是否为热门项目',
@@ -284,6 +290,7 @@ export const worldDataLabels: Record<string, string> = {
   typeKey: '类型原始键',
   personalModifiers: '个人限制条件',
   personalModifiersDescriptions: '个人限制条件说明',
+  riskDetails: '风险条件详情',
   risksDescriptions: '风险条件说明',
   factionKey: '敌对阵营原始键',
   deviation: '任务偏差条件',
@@ -333,6 +340,7 @@ const worldResolutionDiagnostics = new Set([
   'supplementStatus',
   'imageLayers',
   'creditsImageUrl',
+  'platinumImageUrl',
   'ayaImageUrl',
   'regalAyaImageUrl'
 ])
@@ -373,3 +381,15 @@ export const formatWorldData = (value: unknown): string => {
     formatWorldTimestamp(value.replace(/<\/?[A-Z][A-Z0-9_]*(?:=[^>]*)?>/g, '').trim())
   )
 }
+const worldPriceAmountKeys = new Set([
+  'credits',
+  'platinum',
+  'ducats',
+  'ayaPrice',
+  'regalAyaPrice',
+  'originalPrice',
+  'salePrice'
+])
+
+export const isWorldPriceAmountField = (key: string, prices: unknown) =>
+  Array.isArray(prices) && prices.length > 0 && worldPriceAmountKeys.has(key)

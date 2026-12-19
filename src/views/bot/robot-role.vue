@@ -1,6 +1,6 @@
 <template>
   <div class="art-full-height">
-    <div class="art-table-card art-card p-5" style="margin-top: 0">
+    <div class="art-table-card art-card role-panel p-5" style="margin-top: 0">
       <ArtTableHeader
         v-model:columns="columnChecks"
         :loading="loading"
@@ -38,28 +38,27 @@
             <div class="role-card__header">
               <div class="min-w-0">
                 <strong class="block truncate text-base">{{ role.name }}</strong>
-                <span class="mt-1 block truncate font-mono text-xs text-g-600">
-                  {{ role.code }}
-                </span>
+                <p class="role-card__description">{{ role.description || '暂无说明' }}</p>
               </div>
               <ElSwitch
                 v-if="hasAuth('bot:command:update')"
-                v-model="role.enabled"
+                :model-value="role.enabled"
+                :disabled="savingRoleId !== undefined"
                 :loading="savingRoleId === role.id"
-                @change="save(role)"
+                @change="save(role, $event === true)"
               />
               <ElTag v-else :type="role.enabled ? 'success' : 'info'">
                 {{ role.enabled ? '启用' : '停用' }}
               </ElTag>
             </div>
-            <p class="role-card__description">{{ role.description || '暂无说明' }}</p>
             <div class="role-card__section">
               <span>可处理命令</span>
-              <div class="role-card__tags">
-                <ElTag v-for="command in role.commands" :key="command.code" effect="plain">
-                  {{ command.name }}
-                </ElTag>
-                <span v-if="role.commands.length === 0">未配置</span>
+              <div class="mt-2">
+                <ArtScrollTagList
+                  :items="commandTags(role)"
+                  label="可处理命令"
+                  empty-text="未配置"
+                />
               </div>
             </div>
             <div class="role-card__section">
@@ -105,14 +104,27 @@
         :data="roles"
         :columns="columns"
         row-key="id"
-      />
+      >
+        <template #commands="{ row }">
+          <ArtScrollTagList :items="commandTags(row)" label="可处理命令" />
+        </template>
+        <template #operation="{ row }">
+          <ArtTableActions v-if="hasAuth('bot:command:update')">
+            <ArtButtonTable type="edit" title="编辑能力角色" @click="edit(row)" />
+            <ArtButtonTable
+              type="delete"
+              title="删除能力角色"
+              :loading="deletingRoleId === row.id"
+              @click="remove(row)"
+            />
+          </ArtTableActions>
+          <span v-else>-</span>
+        </template>
+      </ArtTable>
     </div>
 
     <ElDialog v-model="visible" :title="editing ? '编辑能力角色' : '新增能力角色'" width="520px">
       <ElForm v-if="form" label-width="90px">
-        <ElFormItem label="编码">
-          <ElInput v-model="form.code" maxlength="64" />
-        </ElFormItem>
         <ElFormItem label="名称">
           <ElInput v-model="form.name" maxlength="100" />
         </ElFormItem>
@@ -126,20 +138,46 @@
             filterable
             clearable
             class="w-full"
+            popper-class="role-command-options"
             placeholder="选择该能力角色包含的命令"
           >
+            <template #tag="{ data, deleteTag, selectDisabled }">
+              <ElScrollbar
+                v-if="data.length"
+                class="role-command-selection"
+                max-height="112px"
+                tabindex="0"
+                role="region"
+                aria-label="已选命令"
+                @click.stop
+              >
+                <div class="role-command-selection__tags">
+                  <ElTag
+                    v-for="command in data"
+                    :key="command.value"
+                    :closable="!selectDisabled && !command.isDisabled"
+                    :title="command.currentLabel"
+                    type="info"
+                    disable-transitions
+                    @close="deleteTag($event, command)"
+                  >
+                    {{ command.currentLabel }}
+                  </ElTag>
+                </div>
+              </ElScrollbar>
+            </template>
             <ElOption
               v-for="command in commands"
               :key="command.code"
               :label="
-                ['status', 'help', 'sign-in', 'bind'].includes(command.code)
+                builtInSystemCommands.includes(command.code)
                   ? `${command.name}（内置）`
-                  : `${command.name}（${command.code}）`
+                  : command.code === 'bind'
+                    ? `${command.name}（仅 QQ 官方群聊）`
+                    : `${command.name}（${command.code}）`
               "
               :value="command.code"
-              :disabled="
-                !command.enabled || ['status', 'help', 'sign-in', 'bind'].includes(command.code)
-              "
+              :disabled="!command.enabled || builtInSystemCommands.includes(command.code)"
             />
           </ElSelect>
         </ElFormItem>
@@ -164,6 +202,8 @@
     fetchUpdateBotRobotRole
   } from '@/api/bot-management'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
+  import ArtScrollTagList from '@/components/core/tables/art-scroll-tag-list/index.vue'
+  import ArtTableActions from '@/components/core/tables/art-table-actions/index.vue'
   import ArtTableViewSwitcher from '@/components/core/tables/art-table-view-switcher/index.vue'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useRouteDataLoader } from '@/hooks/core/useRouteDataLoader'
@@ -188,18 +228,10 @@
   const visible = ref(false)
   const editing = ref<Role>()
   const form = ref<Form>()
-  const builtInSystemCommands = ['status', 'help', 'sign-in', 'bind']
+  const builtInSystemCommands = ['status', 'help', 'sign-in']
 
   const { columnChecks, columns } = useTableColumns<Role>(() => [
-    { prop: 'id', label: 'ID', width: 90 },
     { prop: 'name', label: '名称', minWidth: 160 },
-    {
-      prop: 'code',
-      label: '编码',
-      minWidth: 160,
-      showOverflowTooltip: true,
-      formatter: (row) => h('span', { class: 'font-mono text-sm' }, row.code)
-    },
     {
       prop: 'description',
       label: '说明',
@@ -229,16 +261,7 @@
       prop: 'commands',
       label: '可处理命令',
       minWidth: 260,
-      formatter: (row) =>
-        row.commands.length
-          ? h(
-              'div',
-              { class: 'flex flex-wrap gap-1' },
-              row.commands.map((command) =>
-                h(ElTag, { key: command.code, effect: 'plain' }, () => command.name)
-              )
-            )
-          : '-'
+      useSlot: true
     },
     {
       prop: 'enabled',
@@ -248,11 +271,8 @@
         h(ElSwitch, {
           modelValue: row.enabled,
           loading: savingRoleId.value === row.id,
-          disabled: !hasAuth('bot:command:update'),
-          'onUpdate:modelValue': (value) => {
-            row.enabled = Boolean(value)
-          },
-          onChange: () => save(row)
+          disabled: !hasAuth('bot:command:update') || savingRoleId.value !== undefined,
+          onChange: (value) => save(row, value === true)
         })
     },
     {
@@ -272,24 +292,12 @@
       label: '操作',
       width: 130,
       fixed: 'right',
-      formatter: (row) => {
-        if (!hasAuth('bot:command:update')) return '-'
-        return h('div', { class: 'flex' }, [
-          h(ArtButtonTable, {
-            type: 'edit',
-            title: '编辑能力角色',
-            onClick: () => edit(row)
-          }),
-          h(ArtButtonTable, {
-            type: 'delete',
-            title: '删除能力角色',
-            loading: deletingRoleId.value === row.id,
-            onClick: () => remove(row)
-          })
-        ])
-      }
+      useSlot: true
     }
   ])
+
+  const commandTags = (role: Role) =>
+    role.commands.map((command) => ({ key: command.code, label: command.name }))
 
   const formatDateTime = (value?: string) => {
     if (!value) return '-'
@@ -327,7 +335,6 @@
   const openCreate = () => {
     editing.value = undefined
     form.value = {
-      code: '',
       name: '',
       description: '',
       enabled: true,
@@ -339,7 +346,6 @@
   const edit = (role: Role) => {
     editing.value = role
     form.value = {
-      code: role.code,
       name: role.name,
       description: role.description,
       enabled: role.enabled,
@@ -350,18 +356,19 @@
     visible.value = true
   }
 
-  const save = async (role: Role) => {
+  const save = async (role: Role, enabled: boolean) => {
+    if (savingRoleId.value !== undefined) return
     savingRoleId.value = role.id
     try {
       await fetchUpdateBotRobotRole(role.id, {
-        code: role.code,
         name: role.name,
         description: role.description,
-        enabled: role.enabled,
+        enabled,
         commandCodes: [
           ...new Set([...builtInSystemCommands, ...role.commands.map((command) => command.code)])
         ]
       })
+      role.enabled = enabled
       ElMessage.success('能力角色已更新')
     } finally {
       savingRoleId.value = undefined
@@ -369,8 +376,8 @@
   }
 
   const submit = async () => {
-    if (!form.value?.code.trim() || !form.value.name.trim()) {
-      ElMessage.warning('请填写角色编码和名称')
+    if (!form.value?.name.trim()) {
+      ElMessage.warning('请填写角色名称')
       return
     }
     saving.value = true
@@ -411,8 +418,21 @@
   .role-card-grid,
   .role-loading-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 380px));
     gap: 16px;
+    justify-content: start;
+  }
+
+  .role-panel {
+    overflow: hidden;
+  }
+
+  .role-card-list {
+    flex: 1;
+    min-height: 0;
+    padding: 2px 4px 4px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
   }
 
   .role-card,
@@ -443,13 +463,11 @@
   }
 
   .role-card__header {
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--art-card-border, var(--default-border));
+    padding-bottom: 12px;
   }
 
   .role-card__description {
-    min-height: 42px;
-    margin: 16px 0;
+    margin: 4px 0 0;
     font-size: 13px;
     line-height: 1.6;
     color: var(--art-gray-600);
@@ -478,6 +496,22 @@
     padding-top: 14px;
     margin-top: 4px;
     border-top: 1px solid var(--art-card-border, var(--default-border));
+  }
+
+  .role-command-selection {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .role-command-selection__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-right: 10px;
+  }
+
+  :global(.role-command-options .el-select-dropdown__wrap) {
+    max-height: 216px;
   }
 
   @media (width <= 640px) {

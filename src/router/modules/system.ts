@@ -1,5 +1,18 @@
 import { AppRouteRecord } from '@/types/router'
 
+export const userCenterRoute: AppRouteRecord = {
+  path: '/system/user-center',
+  name: 'UserCenter',
+  component: '/system/user-center',
+  meta: {
+    title: 'menus.system.userCenter',
+    icon: 'ri:user-line',
+    isHide: true,
+    keepAlive: true,
+    isHideTab: true
+  }
+}
+
 export const systemRoutes: AppRouteRecord = {
   path: '/system',
   name: 'System',
@@ -45,18 +58,7 @@ export const systemRoutes: AppRouteRecord = {
         ]
       }
     },
-    {
-      path: 'user-center',
-      name: 'UserCenter',
-      component: '/system/user-center',
-      meta: {
-        title: 'menus.system.userCenter',
-        icon: 'ri:user-line',
-        isHide: true,
-        keepAlive: true,
-        isHideTab: true
-      }
-    },
+    userCenterRoute,
     {
       path: 'menu',
       name: 'Menus',
@@ -99,6 +101,18 @@ export const systemRoutes: AppRouteRecord = {
           { title: '查看在线会话', authMark: 'system:session:view' },
           { title: '强制会话下线', authMark: 'system:session:kickout' }
         ]
+      }
+    },
+    {
+      path: 'performance',
+      name: 'SystemPerformance',
+      component: '/system/performance',
+      meta: {
+        title: '性能监控',
+        icon: 'ri:pulse-line',
+        keepAlive: true,
+        roles: ['R_SUPER'],
+        authList: [{ title: '查看性能监控', authMark: 'system:performance:view' }]
       }
     },
     {

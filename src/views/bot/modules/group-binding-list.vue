@@ -1,24 +1,25 @@
 <template>
-  <ElEmpty v-if="!bindings.length" description="尚未绑定机器人群组" />
+  <div v-if="!bindings.length" class="binding-empty">绑定并启用机器人后，此群聊才会接收命令</div>
   <div v-else class="group-bindings">
     <ArtRecordCard v-for="binding in bindings" :key="binding.id" class="group-binding">
       <div class="binding-heading">
-        <strong>{{ binding.displayName }}</strong>
-        <ElTag effect="plain">{{
+        <span class="binding-name">{{ binding.displayName }}</span>
+        <ElTag effect="plain" size="small">{{
           binding.platform === 'QQ_OFFICIAL' ? 'QQ 官方' : 'OneBot'
         }}</ElTag>
         <ElTooltip :content="binding.lastError" :disabled="!binding.lastError">
-          <ElTag :type="binding.runtimeStatus === 'CONNECTED' ? 'success' : 'info'" effect="plain">
+          <ElTag
+            :type="binding.runtimeStatus === 'CONNECTED' ? 'success' : 'info'"
+            effect="plain"
+            size="small"
+          >
             {{ runtimeLabels[binding.runtimeStatus ?? ''] || '状态未知' }}
           </ElTag>
         </ElTooltip>
       </div>
-      <span class="break-all text-xs text-g-600">
-        实例 {{ binding.instanceId }}（{{ binding.botInstanceId }}） · 绑定 {{ binding.id }}
-      </span>
       <div class="binding-controls">
         <label>
-          回复优先级
+          <span>回复优先级</span>
           <ElInputNumber
             :model-value="binding.replyPriority"
             :min="0"
@@ -31,7 +32,7 @@
           />
         </label>
         <label>
-          启用绑定
+          <span>启用绑定</span>
           <ElSwitch
             :model-value="binding.enabled"
             :disabled="!canUpdate || savingIds.has(binding.id)"
@@ -84,13 +85,27 @@
     display: grid;
     gap: 8px;
     padding-block: 4px;
+    container-type: inline-size;
   }
 
   .group-binding {
     display: grid;
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 20px;
+    align-items: center;
     min-width: 0;
-    padding: 12px;
+    padding: 12px 16px;
+    font-size: var(--el-font-size-base);
+    line-height: 1.5;
+  }
+
+  .binding-empty {
+    padding: 16px;
+    font-size: var(--el-font-size-base);
+    color: var(--art-gray-600);
+    text-align: center;
+    border: 1px dashed var(--art-card-border, var(--default-border));
+    border-radius: var(--custom-radius);
   }
 
   .binding-heading,
@@ -101,9 +116,30 @@
     align-items: center;
   }
 
+  .binding-heading {
+    overflow-wrap: anywhere;
+  }
+
+  .binding-name {
+    min-width: 0;
+    font-weight: 500;
+    color: var(--art-gray-800);
+  }
+
+  .binding-controls {
+    column-gap: 16px;
+  }
+
   .binding-controls label {
     display: inline-flex;
     gap: 6px;
     align-items: center;
+    color: var(--art-gray-600);
+  }
+
+  @container (width <= 680px) {
+    .group-binding {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

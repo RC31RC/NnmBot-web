@@ -176,6 +176,7 @@
   import { useTableStore } from '@/store/modules/table'
   import { useSettingStore } from '@/store/modules/setting'
   import { useCommon } from '@/hooks/core/useCommon'
+  import { getColumnVisibility } from '@/hooks/core/useTableColumns'
   import { useWindowSize } from '@vueuse/core'
 
   defineOptions({ name: 'ArtTable' })
@@ -320,13 +321,10 @@
   const size = computed(() => props.size ?? tableSize.value)
   // 数据是否为空
   const isEmpty = computed(() => props.data?.length === 0)
-  const isColumnVisible = (col: ColumnOption): boolean => {
-    if (col.visible !== undefined) return col.visible
-    return col.checked ?? true
-  }
   const mobileCardColumns = computed(() =>
     props.columns.filter((col) => {
-      if (!isColumnVisible(col) || col.type === 'selection' || col.type === 'expand') return false
+      if (!getColumnVisibility(col) || col.type === 'selection' || col.type === 'expand')
+        return false
       return Boolean(col.prop || col.type === 'index' || col.type === 'globalIndex')
     })
   )
@@ -463,7 +461,7 @@
   }
 
   const cleanColumnProps = (col: ColumnOption) => {
-    const columnProps = { ...col }
+    const columnProps: ColumnOption = { align: 'center', headerAlign: 'center', ...col }
     const configuredWidth = columnWidths.value[getColumnKey(col)]
 
     if (configuredWidth !== undefined) {

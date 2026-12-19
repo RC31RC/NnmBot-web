@@ -5,15 +5,18 @@
 </template>
 
 <script setup lang="ts">
-  import { computed } from 'vue'
+  import { computed, inject } from 'vue'
+  import { worldClockKey } from './use-world-clock'
 
   defineOptions({ name: 'WorldCountdown' })
-  const props = defineProps<{ expiry?: string; nowMs: number }>()
+  const props = defineProps<{ expiry?: string }>()
+  const clock = inject(worldClockKey, undefined)
   const SECOND_MS = 1000
   const SECONDS_PER_MINUTE = 60
   const SECONDS_PER_HOUR = 60 * SECONDS_PER_MINUTE
   const SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR
-  const remaining = computed(() => (props.expiry ? Date.parse(props.expiry) - props.nowMs : NaN))
+  const deadline = computed(() => (props.expiry ? Date.parse(props.expiry) : NaN))
+  const remaining = computed(() => deadline.value - (clock?.value ?? Date.now()))
   const label = computed(() => {
     if (!Number.isFinite(remaining.value)) return '未知'
     if (remaining.value <= 0) return '已结束，等待上游更新'

@@ -1,146 +1,151 @@
 <!-- 个人中心页面 -->
 <template>
-  <div class="w-full h-full p-0 bg-transparent border-none shadow-none">
-    <div class="relative flex-b mt-2.5 max-md:block max-md:mt-1">
-      <div class="w-112 mr-5 max-md:w-full max-md:mr-0">
+  <div class="w-full min-h-full p-0 bg-transparent border-none shadow-none">
+    <div class="relative flex-b items-start mt-2.5 max-md:block max-md:mt-1">
+      <div class="w-96 shrink-0 mr-5 max-md:w-full max-md:mr-0">
         <div class="art-card-sm relative p-9 pb-6 overflow-hidden text-center">
-          <img class="absolute top-0 left-0 w-full h-50 object-cover" src="@imgs/user/bg.webp" />
-          <img
-            class="relative z-10 w-20 h-20 mt-30 mx-auto object-cover border-2 border-white rounded-full"
-            src="@imgs/user/avatar.webp"
+          <div
+            class="absolute top-0 left-0 w-full h-50 bg-cover bg-center"
+            :style="cardBackgroundStyle"
+            aria-hidden="true"
           />
-          <h2 class="mt-5 text-xl font-normal">{{ userInfo.userName }}</h2>
-          <p class="mt-5 text-sm">专注于用户体验跟视觉设计</p>
-
-          <div class="w-75 mx-auto mt-7.5 text-left">
-            <div class="mt-2.5">
+          <ElAvatar
+            class="relative z-10 mt-30 mx-auto border-2 border-white"
+            :size="80"
+            :src="form.avatar || undefined"
+            >{{ displayName.slice(0, 1) }}</ElAvatar
+          >
+          <h2 class="mt-5 text-xl font-normal break-words">{{ displayName }}</h2>
+          <div v-if="isEdit" class="relative z-10 mt-3 flex justify-center gap-2">
+            <ElButton size="small" @click="avatarInput?.click()">更换头像</ElButton>
+            <ElButton size="small" @click="cardBackgroundInput?.click()">更换背景</ElButton>
+            <input
+              ref="avatarInput"
+              class="hidden"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              @change="handleMediaChange($event, 'avatar')"
+            />
+            <input
+              ref="cardBackgroundInput"
+              class="hidden"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              @change="handleMediaChange($event, 'cardBackground')"
+            />
+          </div>
+          <div class="mt-7.5 text-left space-y-2 break-words">
+            <div v-if="profile?.email">
               <ArtSvgIcon icon="ri:mail-line" class="text-g-700" />
-              <span class="ml-2 text-sm">jdkjjfnndf@mall.com</span>
+              <span class="ml-2 text-sm">{{ profile.email }}</span>
             </div>
-            <div class="mt-2.5">
-              <ArtSvgIcon icon="ri:user-3-line" class="text-g-700" />
-              <span class="ml-2 text-sm">交互专家</span>
-            </div>
-            <div class="mt-2.5">
-              <ArtSvgIcon icon="ri:map-pin-line" class="text-g-700" />
-              <span class="ml-2 text-sm">广东省深圳市</span>
-            </div>
-            <div class="mt-2.5">
-              <ArtSvgIcon icon="ri:dribbble-fill" class="text-g-700" />
-              <span class="ml-2 text-sm">字节跳动－某某平台部－UED</span>
+            <div v-if="profile?.phone">
+              <ArtSvgIcon icon="ri:phone-line" class="text-g-700" />
+              <span class="ml-2 text-sm">{{ profile.phone }}</span>
             </div>
           </div>
-
-          <div class="mt-10">
-            <h3 class="text-sm font-medium">标签</h3>
-            <div class="flex flex-wrap justify-center mt-3.5">
-              <div
-                v-for="item in lableList"
-                :key="item"
-                class="py-1 px-1.5 mr-2.5 mb-2.5 text-xs border border-g-300 rounded"
-              >
-                {{ item }}
-              </div>
-            </div>
+          <div
+            v-if="userStore.info.roles?.length"
+            class="mt-7.5 flex flex-wrap justify-center gap-2"
+          >
+            <ElTag v-for="role in userStore.info.roles" :key="role" type="info" effect="plain">
+              {{ role }}
+            </ElTag>
           </div>
         </div>
       </div>
-      <div class="flex-1 overflow-hidden max-md:w-full max-md:mt-3.5">
-        <div class="art-card-sm">
-          <h1 class="p-4 text-xl font-normal border-b border-g-300">基本设置</h1>
 
+      <div class="flex-1 min-w-0 max-md:w-full max-md:mt-3.5">
+        <section class="art-card-sm" v-loading="loading">
+          <h1 class="p-4 text-xl font-normal border-b border-g-300">基本设置</h1>
           <ElForm
+            ref="profileFormRef"
             :model="form"
-            class="box-border p-5 [&>.el-row_.el-form-item]:w-[calc(50%-10px)] [&>.el-row_.el-input]:w-full [&>.el-row_.el-select]:w-full"
-            ref="ruleFormRef"
             :rules="rules"
-            label-width="86px"
+            class="p-5"
             label-position="top"
           >
-            <ElRow>
-              <ElFormItem label="姓名" prop="realName">
-                <ElInput v-model="form.realName" :disabled="!isEdit" />
+            <div class="grid grid-cols-2 gap-x-5 max-sm:grid-cols-1">
+              <ElFormItem label="登录账号">
+                <ElInput :model-value="profile?.username" disabled />
               </ElFormItem>
-              <ElFormItem label="性别" prop="sex" class="ml-5">
-                <ElSelect v-model="form.sex" placeholder="Select" :disabled="!isEdit">
+              <ElFormItem label="QQ 号">
+                <ElInput :model-value="profile?.qqNumber" placeholder="由用户管理配置" disabled />
+              </ElFormItem>
+              <ElFormItem label="昵称" prop="nickName">
+                <ElInput v-model="form.nickName" maxlength="100" :disabled="!isEdit" />
+              </ElFormItem>
+              <ElFormItem label="性别" prop="gender">
+                <ElSelect v-model="form.gender" clearable :disabled="!isEdit" placeholder="未填写">
                   <ElOption
-                    v-for="item in options"
-                    :key="item.value"
-                    :label="item.label"
-                    :value="item.value"
+                    v-for="option in genderOptions"
+                    :key="option"
+                    :label="option"
+                    :value="option"
                   />
                 </ElSelect>
               </ElFormItem>
-            </ElRow>
-
-            <ElRow>
-              <ElFormItem label="昵称" prop="nikeName">
-                <ElInput v-model="form.nikeName" :disabled="!isEdit" />
+              <ElFormItem label="邮箱" prop="email">
+                <ElInput v-model="form.email" maxlength="120" :disabled="!isEdit" />
               </ElFormItem>
-              <ElFormItem label="邮箱" prop="email" class="ml-5">
-                <ElInput v-model="form.email" :disabled="!isEdit" />
+              <ElFormItem label="手机" prop="phone">
+                <ElInput v-model="form.phone" maxlength="30" :disabled="!isEdit" />
               </ElFormItem>
-            </ElRow>
-
-            <ElRow>
-              <ElFormItem label="手机" prop="mobile">
-                <ElInput v-model="form.mobile" :disabled="!isEdit" />
-              </ElFormItem>
-              <ElFormItem label="地址" prop="address" class="ml-5">
-                <ElInput v-model="form.address" :disabled="!isEdit" />
-              </ElFormItem>
-            </ElRow>
-
-            <ElFormItem label="个人介绍" prop="des" class="h-32">
-              <ElInput type="textarea" :rows="4" v-model="form.des" :disabled="!isEdit" />
-            </ElFormItem>
-
-            <div class="flex-c justify-end [&_.el-button]:!w-27.5">
-              <ElButton type="primary" class="w-22.5" v-ripple @click="edit">
+            </div>
+            <div class="flex justify-end gap-2">
+              <ElButton v-if="isEdit" :disabled="saving" @click="cancelEditing">取消</ElButton>
+              <ElButton type="primary" :loading="saving" :disabled="!profile" @click="edit">
                 {{ isEdit ? '保存' : '编辑' }}
               </ElButton>
             </div>
           </ElForm>
-        </div>
+        </section>
 
-        <div class="art-card-sm my-5">
-          <h1 class="p-4 text-xl font-normal border-b border-g-300">更改密码</h1>
-
-          <ElForm :model="pwdForm" class="box-border p-5" label-width="86px" label-position="top">
-            <ElFormItem label="当前密码" prop="password">
+        <section class="art-card-sm my-5">
+          <h2 class="p-4 text-xl font-normal border-b border-g-300">更改密码</h2>
+          <ElForm :model="pwdForm" class="p-5" label-position="top">
+            <ElFormItem label="当前密码">
               <ElInput
-                v-model="pwdForm.password"
+                v-model="pwdForm.current"
                 type="password"
+                autocomplete="current-password"
                 :disabled="!isEditPwd"
                 show-password
               />
             </ElFormItem>
-
-            <ElFormItem label="新密码" prop="newPassword">
+            <ElFormItem label="新密码">
               <ElInput
-                v-model="pwdForm.newPassword"
+                v-model="pwdForm.next"
                 type="password"
+                autocomplete="new-password"
                 :disabled="!isEditPwd"
                 show-password
               />
             </ElFormItem>
-
-            <ElFormItem label="确认新密码" prop="confirmPassword">
+            <ElFormItem label="确认新密码">
               <ElInput
-                v-model="pwdForm.confirmPassword"
+                v-model="pwdForm.confirm"
                 type="password"
+                autocomplete="new-password"
                 :disabled="!isEditPwd"
                 show-password
               />
             </ElFormItem>
-
-            <div class="flex-c justify-end [&_.el-button]:!w-27.5">
-              <ElButton type="primary" class="w-22.5" v-ripple @click="editPwd">
-                {{ isEditPwd ? '保存' : '编辑' }}
+            <div class="flex justify-end gap-2">
+              <ElButton v-if="isEditPwd" :disabled="savingPassword" @click="resetPassword"
+                >取消</ElButton
+              >
+              <ElButton
+                type="primary"
+                :loading="savingPassword"
+                :disabled="!profile"
+                @click="editPassword"
+              >
+                {{ isEditPwd ? '保存并重新登录' : '编辑' }}
               </ElButton>
             </div>
           </ElForm>
-        </div>
+        </section>
       </div>
     </div>
   </div>
@@ -148,100 +153,154 @@
 
 <script setup lang="ts">
   import { useUserStore } from '@/store/modules/user'
-  import type { FormInstance, FormRules } from 'element-plus'
+  import { fetchUserProfile, updateOwnPassword, updateUserProfile } from '@/api/user-profile'
+  import { useRouteDataLoader } from '@/hooks/core/useRouteDataLoader'
+  import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+  import cardBackgroundFallback from '@imgs/user/bg.webp'
 
   defineOptions({ name: 'UserCenter' })
 
   const userStore = useUserStore()
-  const userInfo = computed(() => userStore.getUserInfo)
-
+  const profile = ref<Api.SystemManage.UserProfile>()
+  const displayName = computed(() => profile.value?.nickName || userStore.info.userName || '')
+  const profileFormRef = ref<FormInstance>()
+  const avatarInput = ref<HTMLInputElement>()
+  const cardBackgroundInput = ref<HTMLInputElement>()
+  const loading = ref(false)
   const isEdit = ref(false)
+  const saving = ref(false)
   const isEditPwd = ref(false)
-  const date = ref('')
-  const ruleFormRef = ref<FormInstance>()
-
-  /**
-   * 用户信息表单
-   */
-  const form = reactive({
-    realName: 'John Snow',
-    nikeName: '皮卡丘',
-    email: '59301283@mall.com',
-    mobile: '18888888888',
-    address: '广东省深圳市宝安区西乡街道101栋201',
-    sex: '2',
-    des: 'Art Design Pro 是一款兼具设计美学与高效开发的后台系统.'
+  const savingPassword = ref(false)
+  const pwdForm = reactive({ current: '', next: '', confirm: '' })
+  const genderOptions = ['男', '女', '未知']
+  const form = reactive<Api.SystemManage.UserProfileFields>({
+    nickName: '',
+    email: '',
+    phone: '',
+    gender: '',
+    avatar: '',
+    cardBackground: ''
   })
+  const rules: FormRules = {
+    email: [{ type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }]
+  }
+  const cardBackgroundStyle = computed(() => ({
+    backgroundImage: `url("${form.cardBackground || profile.value?.cardBackground || cardBackgroundFallback}")`
+  }))
 
-  /**
-   * 密码修改表单
-   */
-  const pwdForm = reactive({
-    password: '123456',
-    newPassword: '123456',
-    confirmPassword: '123456'
-  })
-
-  /**
-   * 表单验证规则
-   */
-  const rules = reactive<FormRules>({
-    realName: [
-      { required: true, message: '请输入姓名', trigger: 'blur' },
-      { min: 2, max: 50, message: '长度在 2 到 50 个字符', trigger: 'blur' }
-    ],
-    nikeName: [
-      { required: true, message: '请输入昵称', trigger: 'blur' },
-      { min: 2, max: 50, message: '长度在 2 到 50 个字符', trigger: 'blur' }
-    ],
-    email: [{ required: true, message: '请输入邮箱', trigger: 'blur' }],
-    mobile: [{ required: true, message: '请输入手机号码', trigger: 'blur' }],
-    address: [{ required: true, message: '请输入地址', trigger: 'blur' }],
-    sex: [{ required: true, message: '请选择性别', trigger: 'blur' }]
-  })
-
-  /**
-   * 性别选项
-   */
-  const options = [
-    { value: '1', label: '男' },
-    { value: '2', label: '女' }
-  ]
-
-  /**
-   * 用户标签列表
-   */
-  const lableList: Array<string> = ['专注设计', '很有想法', '辣~', '大长腿', '川妹子', '海纳百川']
-
-  onMounted(() => {
-    getDate()
-  })
-
-  /**
-   * 根据当前时间获取问候语
-   */
-  const getDate = () => {
-    const h = new Date().getHours()
-
-    if (h >= 6 && h < 9) date.value = '早上好'
-    else if (h >= 9 && h < 11) date.value = '上午好'
-    else if (h >= 11 && h < 13) date.value = '中午好'
-    else if (h >= 13 && h < 18) date.value = '下午好'
-    else if (h >= 18 && h < 24) date.value = '晚上好'
-    else date.value = '很晚了，早点睡'
+  const fillForm = (data: Api.SystemManage.UserProfile) => {
+    form.nickName = data.nickName ?? ''
+    form.email = data.email ?? ''
+    form.phone = data.phone ?? ''
+    form.gender = data.gender ?? ''
+    form.avatar = data.avatar ?? ''
+    form.cardBackground = data.cardBackground ?? ''
   }
 
-  /**
-   * 切换用户信息编辑状态
-   */
-  const edit = () => {
-    isEdit.value = !isEdit.value
+  const handleMediaChange = (event: Event, field: 'avatar' | 'cardBackground') => {
+    const input = event.target as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    const maxBytes = field === 'avatar' ? 2 * 1024 * 1024 : 4 * 1024 * 1024
+    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+    if (!allowed.includes(file.type)) {
+      ElMessage.warning('仅支持 PNG、JPEG、WebP 或 GIF 图片')
+      return
+    }
+    if (file.size > maxBytes) {
+      ElMessage.warning(field === 'avatar' ? '头像不能超过 2MB' : '名片背景不能超过 4MB')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const value = typeof reader.result === 'string' ? reader.result : ''
+      if (field === 'avatar') form.avatar = value
+      else form.cardBackground = value
+    }
+    reader.onerror = () => ElMessage.error('图片读取失败，请重新选择')
+    reader.readAsDataURL(file)
   }
 
-  /**
-   * 切换密码编辑状态
-   */
-  const editPwd = () => {
-    isEditPwd.value = !isEditPwd.value
+  const loadProfile = async () => {
+    if (loading.value) return
+    loading.value = true
+    try {
+      const data = await fetchUserProfile()
+      profile.value = data
+      if (!isEdit.value) fillForm(data)
+    } catch {
+      // 请求层已经显示错误，可通过刷新状态重试。
+    } finally {
+      loading.value = false
+    }
+  }
+  useRouteDataLoader(loadProfile)
+
+  const cancelEditing = () => {
+    if (profile.value) fillForm(profile.value)
+    profileFormRef.value?.clearValidate()
+    isEdit.value = false
+  }
+
+  const edit = async () => {
+    if (!isEdit.value) {
+      isEdit.value = true
+      return
+    }
+    if (saving.value || !(await profileFormRef.value?.validate().catch(() => false))) return
+    saving.value = true
+    try {
+      const data = await updateUserProfile(form)
+      profile.value = data
+      fillForm(data)
+      Object.assign(userStore.info, {
+        userName: data.nickName || data.username,
+        email: data.email || '',
+        avatar: data.avatar || undefined
+      })
+      isEdit.value = false
+      ElMessage.success('资料已保存')
+    } catch {
+      // 保留尚未保存的输入。
+    } finally {
+      saving.value = false
+    }
+  }
+
+  const resetPassword = () => {
+    Object.assign(pwdForm, { current: '', next: '', confirm: '' })
+    isEditPwd.value = false
+  }
+
+  const editPassword = async () => {
+    if (!isEditPwd.value) {
+      isEditPwd.value = true
+      return
+    }
+    if (savingPassword.value) return
+    if (
+      !pwdForm.current ||
+      pwdForm.next.length < 6 ||
+      new TextEncoder().encode(pwdForm.next).length > 72
+    ) {
+      ElMessage.warning('请输入当前密码，新密码至少 6 位且不超过 72 个 UTF-8 字节')
+      return
+    }
+    if (pwdForm.confirm !== pwdForm.next) {
+      ElMessage.warning('两次输入的新密码不一致')
+      return
+    }
+    savingPassword.value = true
+    try {
+      await updateOwnPassword(pwdForm.current, pwdForm.next)
+      resetPassword()
+      ElMessage.success('密码已更新，请重新登录')
+      userStore.logOut()
+    } catch {
+      // 请求层已经显示错误。
+    } finally {
+      savingPassword.value = false
+    }
   }
 </script>

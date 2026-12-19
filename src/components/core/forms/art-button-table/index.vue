@@ -1,6 +1,7 @@
 <!-- 表格按钮 -->
 <template>
   <div
+    class="art-button-table"
     :class="[
       'inline-flex items-center justify-center min-w-8 h-8 px-2.5 mr-2.5 text-sm rounded-md align-middle',
       disabled ? 'cursor-not-allowed opacity-50' : 'c-p',

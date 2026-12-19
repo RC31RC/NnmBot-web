@@ -344,6 +344,20 @@ html.dark .el-card {
   font-weight: 500 !important;
 }
 
+// ArtTable 和原生 ElTable 共用单元格对齐，展开行保留其自身布局。
+.el-table .el-table__cell:not(.el-table__expanded-cell) {
+  text-align: center;
+  vertical-align: middle;
+
+  > .cell > :is(.flex, .inline-flex):not(.flex-col) {
+    justify-content: center;
+  }
+
+  > .cell > :is(.flex, .inline-flex).flex-col {
+    align-items: center;
+  }
+}
+
 .el-table__column-filter-trigger i {
   color: var(--theme-color) !important;
   margin: -3px 0 0 2px;

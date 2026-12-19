@@ -173,6 +173,7 @@
 
 <script setup lang="ts">
   import { computed, onMounted, onUnmounted, ref, watch, type Ref, type ComputedRef } from 'vue'
+  import { useDocumentVisibility } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import { mittBus, type AdminTaskNotificationEvent } from '@/utils/sys'
@@ -519,29 +520,61 @@
     }
   }
 
-  const reloadNotices = async () => {
-    if (!hasAuth('system:notification:view')) return
+  const readNotices = async () => {
     try {
-      const [noticesResult, officialResult] = await Promise.allSettled([
-        fetchAdminNotices(),
-        hasAuth('warframe:game:view') ? fetchWarframePendingDatasetPreviews() : Promise.resolve([])
-      ])
-      if (noticesResult.status !== 'fulfilled') throw noticesResult.reason
-      const notices = noticesResult.value
-      const official = officialResult.status === 'fulfilled' ? officialResult.value : []
-      validPreviewIds.value = new Set(official.map((item) => item.id))
+      const notices = await fetchAdminNotices()
       const stored = notices.map(storedNotice)
+      const storedTaskIds = new Set(stored.map((item) => item.taskId))
       // 查询补偿覆盖终态；仅保留尚未结束、还未持久化的实时任务状态。
       const inFlight = noticeList.value.filter(
         (item) =>
           item.taskId &&
           (!item.task || item.task.status === 'QUEUED' || item.task.status === 'RUNNING') &&
-          !stored.some((saved) => saved.taskId === item.taskId)
+          !storedTaskIds.has(item.taskId)
       )
       noticeList.value = [...inFlight, ...stored].slice(0, 100)
+      const now = Date.now()
+      const needsPreviewState =
+        hasAuth('warframe:game:view') &&
+        notices.some(
+          (notice) =>
+            notice.taskStatus === 'COMPLETED' &&
+            notice.previewId &&
+            !handledPreviews.has(notice.previewId) &&
+            Date.parse(notice.expiresAt) > now &&
+            notice.taskType?.startsWith('WARFRAME_OFFICIAL_REFRESH')
+        )
+      if (needsPreviewState) {
+        try {
+          const official = await fetchWarframePendingDatasetPreviews()
+          validPreviewIds.value = new Set(official.map((item) => item.id))
+        } catch (error) {
+          console.warn('读取待审核预览状态失败', error)
+        }
+      } else {
+        validPreviewIds.value = new Set()
+      }
     } catch (error) {
       console.error('恢复管理通知失败', error)
     }
+  }
+
+  let noticesRequest: Promise<void> | undefined
+  let refreshAfterRequest = false
+  const reloadNotices = (taskFinished = false) => {
+    if (!hasAuth('system:notification:view')) return
+    if (noticesRequest) {
+      refreshAfterRequest ||= taskFinished
+      return
+    }
+    noticesRequest = readNotices().finally(() => {
+      noticesRequest = undefined
+      // 终态可能晚于当前查询快照，合并到下一次读取。
+      if (refreshAfterRequest) {
+        refreshAfterRequest = false
+        reloadNotices()
+      }
+    })
   }
 
   const handleAdminTaskEvent = (event: AdminTaskNotificationEvent) => {
@@ -561,7 +594,7 @@
     noticeList.value.unshift(notice)
     if (noticeList.value.length > 100) noticeList.value.length = 100
     if (event.status === 'COMPLETED' || event.status === 'FAILED' || event.status === 'CANCELLED') {
-      void reloadNotices()
+      reloadNotices(true)
     }
   }
 
@@ -649,16 +682,21 @@
   }
 
   const markPreviewHandled = (id: string) => handledPreviews.add(id)
+  const visibility = useDocumentVisibility()
+  watch(visibility, (state) => {
+    if (state === 'visible') reloadNotices()
+  })
   let noticePoller: ReturnType<typeof setInterval> | undefined
   onMounted(() => {
     mittBus.on('adminTaskEvent', handleAdminTaskEvent)
     mittBus.on('officialPreviewHandled', markPreviewHandled)
-    void reloadNotices()
+    reloadNotices()
     noticePoller = setInterval(() => {
-      void reloadNotices()
+      if (visibility.value === 'visible') reloadNotices()
     }, 30000)
   })
   onUnmounted(() => {
+    refreshAfterRequest = false
     mittBus.off('adminTaskEvent', handleAdminTaskEvent)
     mittBus.off('officialPreviewHandled', markPreviewHandled)
     if (noticePoller) clearInterval(noticePoller)
@@ -669,7 +707,7 @@
     () => props.value,
     (newValue) => {
       showNotice(newValue)
-      if (newValue) void reloadNotices()
+      if (newValue) reloadNotices()
     }
   )
 </script>

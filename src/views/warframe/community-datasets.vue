@@ -1,6 +1,11 @@
 <template>
-  <div class="art-full-height community-data-page">
-    <div class="art-table-card art-card p-5 community-data-panel" style="margin-top: 0">
+  <div class="art-full-height community-data-page" :class="{ 'has-community-tabs': !onlyDataset }">
+    <ElTabs v-if="!onlyDataset" v-model="communityView" class="community-view-tabs">
+      <ElTabPane label="资料目录" name="records" />
+      <ElTabPane label="回廊轮换" name="circuit" />
+    </ElTabs>
+    <WarframeCircuitTimeline v-if="communityView === 'circuit'" />
+    <div v-else class="art-table-card art-card p-5 community-data-panel" style="margin-top: 0">
       <ArtTableHeader
         v-model:columns="columnChecks"
         :loading="loading"
@@ -239,6 +244,31 @@
             </ElOption>
           </ElSelect>
           <ElSelect
+            v-else-if="dataset === 'riven_splice' && field.key === 'weaponFamily'"
+            :model-value="String(form.weaponFamily ?? '')"
+            :disabled="Boolean(recordKey)"
+            @update:model-value="form.weaponFamily = $event"
+          >
+            <ElOption label="全部" value="any" />
+            <ElOption label="枪械" value="gun" />
+            <ElOption label="近战" value="melee" />
+          </ElSelect>
+          <ElSelect
+            v-else-if="dataset === 'riven_splice'"
+            :model-value="String(form[field.key] ?? '')"
+            filterable
+            :loading="attributesLoading"
+            :disabled="attributesLoading || (Boolean(recordKey) && field.key !== 'resultAttribute')"
+            @update:model-value="form[field.key] = $event"
+          >
+            <ElOption
+              v-for="option in attributeOptions"
+              :key="option.code"
+              :value="option.code"
+              :label="option.label"
+            />
+          </ElSelect>
+          <ElSelect
             v-else-if="field.key === 'difficulty'"
             v-model="form.difficulty"
             :disabled="Boolean(recordKey)"
@@ -407,7 +437,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref, watch } from 'vue'
+  import { computed, defineAsyncComponent, h, onMounted, reactive, ref, watch } from 'vue'
   import { useRoute } from 'vue-router'
   import { mittBus } from '@/utils/sys'
   import { storeToRefs } from 'pinia'
@@ -447,8 +477,18 @@
   } from '@/api/warframe-community'
 
   defineOptions({ name: 'WarframeCommunityDatasets' })
+  const WarframeCircuitTimeline = defineAsyncComponent({
+    loader: () => import('./modules/warframe-circuit-timeline.vue'),
+    errorComponent: () =>
+      h(
+        'p',
+        { role: 'alert', class: 'rounded-md bg-red-50 p-3 text-red-700' },
+        '回廊轮换组件加载失败，请刷新页面后重试'
+      )
+  })
   const props = defineProps<{ onlyDataset?: CommunityDataset }>()
   const route = useRoute()
+  const communityView = ref<'records' | 'circuit'>('records')
   const dataset = ref<CommunityDataset>(props.onlyDataset ?? 'alias')
   const datasets = ref<CommunityDatasetVO[]>([])
   const rows = ref<CommunityRecordVO[]>([])
@@ -498,6 +538,7 @@
     'mission-type': '入侵任务类型',
     circuit: '灵化轮换物品',
     'bounty-pool': '赏金奖励池',
+    'bounty-difficulty': '赏金等级与声望',
     'worldstate-image': '世界状态配图',
     'item-icon': '物品图标补充',
     'worldstate-reward': '奖励物品身份',
@@ -506,7 +547,11 @@
     bounty_stage: '赏金阶段显示补充',
     bounty_ally: '赏金友军显示补充',
     sortie_modifier: '突击条件显示补充',
-    isolation_vault_phase: '隔离库阶段显示补充'
+    isolation_vault_phase: '隔离库阶段显示补充',
+    'riven-stat-type': '紫卡数值类别（市场 slug → MOD 类别）',
+    'riven-attribute-tag': '紫卡官方词条标签',
+    'twitch-drop': 'Twitch 掉宝活动与奖励译名',
+    'riven-wfsim': 'WFSim 词条编码'
   }
   const definitions: Record<CommunityDataset, { key: string; label: string }[]> = {
     alias: [
@@ -515,8 +560,8 @@
     ],
     term: [
       { key: 'termGroup', label: '分组' },
-      { key: 'englishText', label: '英文' },
-      { key: 'chineseText', label: '中文' }
+      { key: 'chineseText', label: '玩家称呼' },
+      { key: 'englishText', label: 'Wiki 页名' }
     ],
     arbitration_essence: [
       { key: 'nodeKey', label: '节点键名' },
@@ -527,6 +572,12 @@
     riven_alias: [
       { key: 'attributeCode', label: '官方裂罅属性' },
       { key: 'aliasName', label: '中文别名或组合' }
+    ],
+    riven_splice: [
+      { key: 'weaponFamily', label: '适用范围' },
+      { key: 'firstAttribute', label: '来源词条一' },
+      { key: 'secondAttribute', label: '来源词条二' },
+      { key: 'resultAttribute', label: '融合结果' }
     ],
     reference_mapping: [
       { key: 'mappingScope', label: '作用域' },
@@ -563,6 +614,8 @@
     const value = row.value
     if (dataset.value === 'reference_mapping')
       return `${mappingScopes[String(value.mappingScope)] ?? value.mappingScope} · ${value.sourceKey}`
+    if (dataset.value === 'riven_splice')
+      return `${value.firstAttribute} + ${value.secondAttribute} → ${value.resultAttribute}`
     if (dataset.value === 'descendia_reward') return `第 ${value.floorNumber} 层 · ${value.label}`
     const title =
       dataset.value === 'alias'
@@ -669,6 +722,12 @@
           : null
     })
     recordKey.value = row?.key ?? ''
+    if (!row && dataset.value === 'term') {
+      form.termGroup = 'wiki'
+    }
+    if (!row && dataset.value === 'riven_splice') {
+      form.weaponFamily = 'any'
+    }
     if (!row && dataset.value === 'descendia_reward') {
       form.difficulty = 'normal'
       form.guaranteed = false
@@ -679,7 +738,7 @@
         ? form.attributeCode.split('+')
         : []
     editorVisible.value = true
-    if (dataset.value === 'riven_alias') {
+    if (dataset.value === 'riven_alias' || dataset.value === 'riven_splice') {
       attributesLoading.value = true
       attributeOptions.value = []
       try {
@@ -910,6 +969,20 @@
     gap: 10px;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .community-data-page.has-community-tabs {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .community-view-tabs {
+    flex: none;
+  }
+
+  .has-community-tabs > :is(.community-data-panel, .circuit-rotation) {
+    flex: 1;
+    min-height: 0;
   }
 
   .community-data-panel {

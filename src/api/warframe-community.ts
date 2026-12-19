@@ -5,6 +5,7 @@ export type CommunityDataset =
   | 'term'
   | 'arbitration_essence'
   | 'riven_alias'
+  | 'riven_splice'
   | 'reference_mapping'
   | 'descendia_reward'
 export type CommunityValue = Record<string, string | number | boolean | null>
@@ -137,3 +138,40 @@ export interface CommunityArbitrationGradeVO {
 }
 export const getCommunityArbitrationGrades = () =>
   request.post<CommunityArbitrationGradeVO[]>({ url: `${base}/arbitration-grades/query`, data: {} })
+
+export type CircuitTrack = 'NORMAL' | 'HARD'
+export interface CircuitChoiceVO {
+  key: string
+  name: string
+  englishName: string | null
+  imageUrl: string | null
+}
+export interface CircuitWeekVO {
+  track: CircuitTrack
+  weekNumber: number
+  version: number
+  choices: CircuitChoiceVO[]
+  current: boolean
+  expectedStart: string | null
+}
+export interface CircuitWeekDTO {
+  track: CircuitTrack
+  weekNumber: number
+  version: number | null
+  itemKeys: string[]
+}
+
+export const getCircuitRotation = () =>
+  request.post<CircuitWeekVO[]>({
+    url: `${base}/circuit-rotation`,
+    data: {},
+    showErrorMessage: false
+  })
+export const getCircuitChoices = (track: CircuitTrack, keyword: string) =>
+  request.post<CircuitChoiceVO[]>({
+    url: `${base}/circuit-rotation/choices`,
+    params: { track, keyword },
+    data: {}
+  })
+export const saveCircuitWeek = (data: CircuitWeekDTO) =>
+  request.post<void>({ url: `${base}/circuit-rotation/weeks`, data })

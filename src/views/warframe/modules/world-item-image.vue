@@ -1,5 +1,9 @@
 <template>
-  <span v-if="images.length" class="world-item-image" :class="{ 'is-stacked': images.length > 1 }">
+  <span
+    v-if="images.length"
+    class="world-item-image"
+    :class="{ 'is-stacked': images.length > 1, 'has-backdrop': backdrop && images.length === 1 }"
+  >
     <ElImage
       v-for="(url, index) in images"
       :key="index"
@@ -16,7 +20,12 @@
 <script setup lang="ts">
   import { computed } from 'vue'
 
-  const props = defineProps<{ src?: unknown; layers?: unknown; loading?: 'eager' | 'lazy' }>()
+  const props = defineProps<{
+    src?: unknown
+    layers?: unknown
+    loading?: 'eager' | 'lazy'
+    backdrop?: boolean
+  }>()
   const isImageUrl = (url: unknown): url is string =>
     typeof url === 'string' && /^https:\/\//i.test(url)
   const images = computed(() => {
@@ -44,6 +53,18 @@
   .el-image {
     width: 100%;
     height: 100%;
+  }
+
+  .has-backdrop {
+    min-width: 20px;
+    min-height: 20px;
+  }
+
+  .has-backdrop :deep(.el-image__inner) {
+    box-sizing: border-box;
+    padding: 2px;
+    background-color: #64748b;
+    border-radius: 5px;
   }
 
   .is-stacked .el-image {

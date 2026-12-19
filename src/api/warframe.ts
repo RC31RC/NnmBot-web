@@ -232,6 +232,24 @@ export function fetchMemberSubscriptions(groupId: number, memberId: number) {
   })
 }
 
+export function fetchMemberSubscriptionTopics(groupId: number, memberId: number) {
+  return request.post<Api.Warframe.MemberSubscriptionTopicVO[]>({
+    url: `${ADMIN_API_PREFIX}/warframe/groups/${groupId}/members/${memberId}/subscriptions/topics`,
+    data: {}
+  })
+}
+
+export function fetchCreateMemberSubscription(
+  groupId: number,
+  memberId: number,
+  data: { type: string; condition?: string }
+) {
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/warframe/groups/${groupId}/members/${memberId}/subscriptions/create`,
+    data
+  })
+}
+
 export function fetchUpdateMemberSubscription(
   groupId: number,
   memberId: number,

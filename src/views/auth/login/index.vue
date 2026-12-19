@@ -164,18 +164,22 @@
       // 登录请求
       const { username, password } = formData
 
-      const { token } = await fetchLogin({
+      const session = await fetchLogin({
         userName: username,
         password
       })
 
       // 验证token
-      if (!token) {
-        throw new Error('Login failed - no token received')
+      if (
+        !session.token ||
+        !Number.isInteger(session.expiresInSeconds) ||
+        session.expiresInSeconds < -1
+      ) {
+        throw new Error('登录响应缺少有效的令牌信息')
       }
 
       // 存储 token 和登录状态
-      userStore.setToken(token)
+      userStore.setToken(session.token, session.expiresInSeconds)
       userStore.setLoginStatus(true)
 
       // 等待权限菜单和动态路由初始化完成后再提示成功。

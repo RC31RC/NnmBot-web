@@ -192,7 +192,6 @@
       >
         <ElCheckbox v-for="role in roles" :key="role.id" :label="role.id" :disabled="!role.enabled">
           <span>{{ role.name }}</span>
-          <span class="ml-2 font-mono text-xs text-g-600">{{ role.code }}</span>
         </ElCheckbox>
       </ElCheckboxGroup>
       <ElEmpty
@@ -233,7 +232,7 @@
   import { useTableViewMode } from '@/hooks/core/useTableViewMode'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { ElMessage, ElMessageBox, ElTag, ElTooltip } from 'element-plus'
-  import { h, onBeforeUnmount, onMounted, ref } from 'vue'
+  import { h, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
   import { mergeReactiveList } from '@/utils/collection/mergeByKey'
   import InstanceDialog from './modules/instance-dialog.vue'
 
@@ -254,6 +253,7 @@
   type RuntimeAction = 'start' | 'stop'
   interface PendingRuntimeAction {
     action: RuntimeAction
+    baselineRevision: number
     baselineStatus: RuntimeStatus
     baselineStatusChangedAt?: string
     accepted: boolean
@@ -271,10 +271,13 @@
   const deletingId = ref<number>()
   let statusStreamAbortController: AbortController | undefined
   let statusStreamReconnectTimer: ReturnType<typeof setTimeout> | undefined
-  let statusStreamStopped = false
-  // SSE 事件可能先于列表请求返回，也可能在后续刷新期间到达；
-  // 始终保留每个实例的最新事件，避免旧列表响应覆盖实时状态。
-  const latestStatusEvents = new Map<string, BotInstanceStatusEvent>()
+  interface ObservedStatus {
+    event: BotInstanceStatusEvent
+    revision: number
+  }
+  // 多节点的时间戳只用于展示；按浏览器观察顺序协调不同链路。
+  let statusRevision = 0
+  const latestStatusEvents = new Map<string, ObservedStatus>()
 
   const statusMeta: Record<RuntimeStatus, { label: string; type: StatusTagType }> = {
     DISABLED: { label: '已禁用', type: 'info' },
@@ -286,7 +289,6 @@
     CONNECTED: { label: '已连接', type: 'success' },
     ERROR: { label: '异常', type: 'danger' }
   }
-  const terminalStatuses: RuntimeStatus[] = ['STOPPED', 'DISABLED']
 
   const platformLabel = (platform: BotInstance['platform']) =>
     platform === 'QQ_OFFICIAL' ? 'QQ 官方' : 'OneBot'
@@ -555,35 +557,13 @@
     return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false })
   }
 
-  const shouldReplaceLatestStatus = (
-    event: BotInstanceStatusEvent,
-    latestEvent?: BotInstanceStatusEvent
-  ) => {
-    if (!latestEvent) return true
-    if (!event.statusChangedAt) {
-      if (latestEvent.statusChangedAt) {
-        return (
-          terminalStatuses.includes(event.status) &&
-          (event.status !== latestEvent.status || event.lastError !== latestEvent.lastError)
-        )
-      }
-      return event.status !== latestEvent.status || event.lastError !== latestEvent.lastError
-    }
-    if (!latestEvent.statusChangedAt) return true
-    const eventTime = Date.parse(event.statusChangedAt)
-    const latestTime = Date.parse(latestEvent.statusChangedAt)
-    if (Number.isNaN(eventTime) || Number.isNaN(latestTime)) {
-      return Number.isNaN(eventTime) && Number.isNaN(latestTime)
-    }
-    return eventTime >= latestTime
-  }
-
   let loadingPromise: Promise<void> | undefined
 
   const loadInstances = (force = false): Promise<void> => {
     if (loadingPromise) return loadingPromise
     if (!force && instances.value.length > 0) return Promise.resolve()
 
+    const requestedAt = statusRevision
     loadingPromise = (async () => {
       loading.value = true
       try {
@@ -595,10 +575,9 @@
         ])
         mergeReactiveList(instances.value, instanceList, 'id')
         mergeReactiveList(roles.value, roleList, 'id')
-        // SSE 事件和列表查询是两条独立链路，列表合并后统一回放最新状态。
         for (const instance of instances.value) {
-          const latestEvent = latestStatusEvents.get(instance.instanceId)
-          if (latestEvent) applyStatusEvent(latestEvent)
+          const latest = latestStatusEvents.get(instance.instanceId)
+          if (latest && latest.revision > requestedAt) renderStatus(latest)
         }
       } finally {
         loading.value = false
@@ -677,35 +656,25 @@
     }
   }
 
-  const eventIsNewerThanBaseline = (
-    event: BotInstanceStatusEvent,
-    pending: PendingRuntimeAction
-  ) => {
-    if (!pending.baselineStatusChangedAt) {
-      return Boolean(event.statusChangedAt) || event.status !== pending.baselineStatus
-    }
-    if (!event.statusChangedAt) return false
-    const eventTime = Date.parse(event.statusChangedAt)
-    const baselineTime = Date.parse(pending.baselineStatusChangedAt)
-    return Number.isNaN(eventTime) || Number.isNaN(baselineTime)
-      ? event.status !== pending.baselineStatus
-      : eventTime > baselineTime
-  }
-
   const completesRuntimeOperation = (
-    event: BotInstanceStatusEvent,
+    { event, revision }: ObservedStatus,
     pending: PendingRuntimeAction
   ) => {
-    if (!pending.accepted || !eventIsNewerThanBaseline(event, pending)) return false
-    if (pending.action === 'start') {
-      return ['CONNECTED', 'START_FAILED', 'ERROR'].includes(event.status)
-    }
-    return ['STOPPED', 'DISABLED'].includes(event.status)
+    if (!pending.accepted || revision <= pending.baselineRevision) return false
+    if (
+      event.status === pending.baselineStatus &&
+      event.statusChangedAt === pending.baselineStatusChangedAt
+    )
+      return false
+    return pending.action === 'start'
+      ? ['CONNECTED', 'START_FAILED', 'ERROR'].includes(event.status)
+      : ['STOPPED', 'DISABLED'].includes(event.status)
   }
 
-  const completeRuntimeOperationIfConfirmed = (event: BotInstanceStatusEvent) => {
+  const completeRuntimeOperationIfConfirmed = (observed: ObservedStatus) => {
+    const { event } = observed
     const pending = pendingRuntimeActions.get(event.instanceId)
-    if (!pending || !completesRuntimeOperation(event, pending)) return
+    if (!pending || !completesRuntimeOperation(observed, pending)) return
     clearRuntimeOperation(event.instanceId)
     if (pending.action === 'stop') {
       ElMessage.success('实例已停止')
@@ -737,11 +706,11 @@
       })
     }
     const instanceId = row.instanceId
-    const baselineEvent = latestStatusEvents.get(instanceId)
     pendingRuntimeActions.set(instanceId, {
       action,
+      baselineRevision: statusRevision,
       baselineStatus: row.runtimeStatus,
-      baselineStatusChangedAt: baselineEvent?.statusChangedAt || row.statusChangedAt,
+      baselineStatusChangedAt: row.statusChangedAt,
       accepted: false
     })
     operatingActions.value[instanceId] = action
@@ -771,8 +740,11 @@
   }
 
   const syncRuntimeStatus = async (instanceId: string) => {
+    const requestedAt = statusRevision
     try {
       const latestInstances = await fetchGetBotInstanceList()
+      const observed = latestStatusEvents.get(instanceId)
+      if (observed && observed.revision > requestedAt) return
       const latest = latestInstances.find((item) => item.instanceId === instanceId)
       if (!latest) return
       applyStatusEvent({
@@ -788,73 +760,56 @@
     }
   }
 
-  const applyStatusEvent = (event: BotInstanceStatusEvent) => {
+  const renderStatus = (observed: ObservedStatus) => {
+    const { event } = observed
     const instance = instances.value.find((item) => item.instanceId === event.instanceId)
-    const latestEvent = latestStatusEvents.get(event.instanceId)
-    if (!shouldReplaceLatestStatus(event, latestEvent)) return
-    latestStatusEvents.set(event.instanceId, event)
-    if (!instance) {
-      return
-    }
-    if (!isStatusEventAtLeastAsFresh(event, instance.statusChangedAt)) {
-      // 初始快照可能与实时事件交错，旧快照不能覆盖更新后的连接状态。
-      return
-    }
+    if (!instance) return
     instance.runtimeStatus = event.status
     instance.statusChangedAt = event.statusChangedAt
     instance.lastError = event.lastError
-    completeRuntimeOperationIfConfirmed(event)
+    completeRuntimeOperationIfConfirmed(observed)
   }
 
-  const isStatusEventAtLeastAsFresh = (
-    event: BotInstanceStatusEvent,
-    currentStatusChangedAt?: string
-  ) => {
-    if (!currentStatusChangedAt) return true
-    if (!event.statusChangedAt) return terminalStatuses.includes(event.status)
-    const eventTime = Date.parse(event.statusChangedAt)
-    const currentTime = Date.parse(currentStatusChangedAt)
-    if (Number.isNaN(eventTime) || Number.isNaN(currentTime)) {
-      return false
+  const applyStatusEvent = (event: BotInstanceStatusEvent) => {
+    const observed = { event, revision: ++statusRevision }
+    latestStatusEvents.set(event.instanceId, observed)
+    renderStatus(observed)
+  }
+
+  // KeepAlive 缓存实例页时关闭状态流，恢复页面后从服务端重新订阅。
+  const consumeStatusStream = async (controller: AbortController) => {
+    try {
+      await consumeBotInstanceStatusStream(applyStatusEvent, controller.signal)
+    } catch {
+      // 网络切换或服务端重启后，由下方的单个定时器恢复连接。
     }
-    return eventTime >= currentTime
+    if (controller.signal.aborted) return
+    statusStreamReconnectTimer = setTimeout(() => {
+      statusStreamReconnectTimer = undefined
+      void consumeStatusStream(controller)
+    }, 1000)
   }
 
-  const waitForStatusReconnect = () =>
-    new Promise<void>((resolve) => {
-      statusStreamReconnectTimer = setTimeout(resolve, 1000)
-    })
-
-  // 状态流可能因后端重启或网络切换断开，页面存活期间持续尝试恢复订阅。
-  const consumeStatusStream = async () => {
-    while (!statusStreamStopped) {
-      const controller = new AbortController()
-      statusStreamAbortController = controller
-      try {
-        await consumeBotInstanceStatusStream(applyStatusEvent, controller.signal)
-      } catch {
-        if (statusStreamStopped || controller.signal.aborted) return
-      } finally {
-        if (statusStreamAbortController === controller) {
-          statusStreamAbortController = undefined
-        }
-      }
-      if (!statusStreamStopped) await waitForStatusReconnect()
-    }
+  const startStatusStream = () => {
+    if (statusStreamAbortController) return
+    statusStreamAbortController = new AbortController()
+    void consumeStatusStream(statusStreamAbortController)
   }
 
-  onMounted(() => {
-    statusStreamStopped = false
-    void consumeStatusStream()
-  })
-
-  onBeforeUnmount(() => {
-    statusStreamStopped = true
+  const stopStatusStream = () => {
     statusStreamAbortController?.abort()
-    if (statusStreamReconnectTimer) {
+    statusStreamAbortController = undefined
+    if (statusStreamReconnectTimer !== undefined) {
       clearTimeout(statusStreamReconnectTimer)
       statusStreamReconnectTimer = undefined
     }
+  }
+
+  onMounted(startStatusStream)
+  onActivated(startStatusStream)
+  onDeactivated(stopStatusStream)
+  onBeforeUnmount(() => {
+    stopStatusStream()
     for (const instanceId of pendingRuntimeActions.keys()) {
       clearRuntimeOperation(instanceId)
     }

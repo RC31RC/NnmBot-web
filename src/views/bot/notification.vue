@@ -167,7 +167,7 @@
               <p class="text-sm text-g-600">{{ block.resourceId }}</p>
             </template>
           </div>
-          <div class="row-actions my-3">
+          <div class="row-actions my-3 message-add-actions">
             <ElButton size="small" :disabled="blockCount >= 32" @click="addBlock(message, 'TEXT')"
               >添加文字</ElButton
             >
@@ -192,6 +192,14 @@
                 >上传图片</ElButton
               >
             </ElUpload>
+            <ElButton
+              size="small"
+              :disabled="message.actions.length >= 10"
+              @click="
+                message.actions.push({ type: 'COMMAND', label: '', value: '', required: false })
+              "
+              >添加消息动作</ElButton
+            >
           </div>
           <div
             v-for="(action, actionIndex) in message.actions"
@@ -217,14 +225,6 @@
               >移除</ElButton
             >
           </div>
-          <ElButton
-            size="small"
-            :disabled="message.actions.length >= 10"
-            @click="
-              message.actions.push({ type: 'COMMAND', label: '', value: '', required: false })
-            "
-            >添加消息动作</ElButton
-          >
         </div>
         <ElButton
           :disabled="content.messages.length >= 8 || blockCount >= 32"
@@ -279,7 +279,11 @@
             >逻辑消息 {{ message.logicalMessage + 1 }} / 分片 {{ message.part + 1 }} ·
             {{ message.blocks.join(' → ') }}</p
           >
-          <pre>{{ message.text }}</pre>
+          <pre v-if="message.text">{{ message.text }}</pre>
+          <div v-if="message.markdown" class="markdown-preview">
+            <p class="text-sm text-g-600">Markdown 正文（平台将按 Markdown 渲染）</p>
+            <pre>{{ message.markdown }}</pre>
+          </div>
           <p
             v-for="(action, actionIndex) in message.actions"
             :key="actionIndex"
@@ -291,37 +295,38 @@
         </div>
       </div>
     </section>
-    <section v-if="report" class="editor-section">
-      <h3 class="mb-3 font-medium">投递报告</h3>
-      <p class="mb-3"
-        >完整发送 {{ report.succeeded }}，未完整发送 {{ report.failed }}，跳过
-        {{ report.skipped }}</p
-      >
-      <div v-for="(delivery, index) in report.deliveries" :key="index" class="preview-target">
-        <div class="editor-toolbar">
-          <span>{{ delivery.groupName }} · {{ delivery.platform }}</span>
-          <ElTag :type="deliveryStatusView(delivery.status).type">
-            {{ deliveryStatusView(delivery.status).label }}
-          </ElTag>
-        </div>
-        <p class="mt-2">{{ delivery.message }}</p>
-        <div v-for="(item, index) in delivery.report?.items" :key="index" class="text-sm mt-2">
-          消息 {{ item.logicalMessage + 1 }} / 分片 {{ item.part + 1 }}：{{
-            itemLabels[item.status]
-          }}
-          <span v-if="item.platformMessageId"> · 平台消息 {{ item.platformMessageId }}</span>
-          <span v-if="item.reason"> · {{ item.reason }}</span>
-        </div>
-        <p v-for="(action, index) in delivery.report?.actions" :key="index" class="text-sm mt-2">
-          消息 {{ action.logicalMessage + 1 }} / 分片 {{ action.part + 1 }} · {{ action.label }}：
-          {{ actionPresentationLabels[action.presentation] }} · {{ itemLabels[action.status] }}
-          <span v-if="action.reason"> · {{ action.reason }}</span>
-        </p>
-        <p v-for="reason in delivery.report?.cleanupFailures" :key="reason" class="text-sm mt-2"
-          >资源清理：{{ reason }}</p
+    <ElDialog v-model="reportVisible" title="投递回执" width="min(760px, calc(100vw - 32px))">
+      <template v-if="report">
+        <p class="mb-3"
+          >完整发送 {{ report.succeeded }}，未完整发送 {{ report.failed }}，跳过
+          {{ report.skipped }}</p
         >
-      </div>
-    </section>
+        <div v-for="(delivery, index) in report.deliveries" :key="index" class="preview-target">
+          <div class="editor-toolbar">
+            <span>{{ delivery.groupName }} · {{ delivery.platform }}</span>
+            <ElTag :type="deliveryStatusView(delivery.status).type">
+              {{ deliveryStatusView(delivery.status).label }}
+            </ElTag>
+          </div>
+          <p class="mt-2">{{ delivery.message }}</p>
+          <div v-for="(item, index) in delivery.report?.items" :key="index" class="text-sm mt-2">
+            消息 {{ item.logicalMessage + 1 }} / 分片 {{ item.part + 1 }}：{{
+              itemLabels[item.status]
+            }}
+            <span v-if="item.platformMessageId"> · 平台消息 {{ item.platformMessageId }}</span>
+            <span v-if="item.reason"> · {{ item.reason }}</span>
+          </div>
+          <p v-for="(action, index) in delivery.report?.actions" :key="index" class="text-sm mt-2">
+            消息 {{ action.logicalMessage + 1 }} / 分片 {{ action.part + 1 }} · {{ action.label }}：
+            {{ actionPresentationLabels[action.presentation] }} · {{ itemLabels[action.status] }}
+            <span v-if="action.reason"> · {{ action.reason }}</span>
+          </p>
+          <p v-for="reason in delivery.report?.cleanupFailures" :key="reason" class="text-sm mt-2"
+            >资源清理：{{ reason }}</p
+          >
+        </div>
+      </template>
+    </ElDialog>
     <section v-if="hasAuth('bot:notification:send')" class="editor-section">
       <div class="editor-toolbar"
         ><h3>通知任务记录</h3
@@ -346,7 +351,7 @@
         <ElTableColumn prop="error" label="结果说明" min-width="220" show-overflow-tooltip />
         <ElTableColumn label="操作" width="180"
           ><template #default="{ row }">
-            <ElButton v-if="row.report" link @click="report = row.report">查看回执</ElButton>
+            <ElButton v-if="row.report" link @click="openReport(row.report)">查看回执</ElButton>
             <ElButton
               v-if="canCancel(row.status)"
               v-auth="'bot:notification:send'"
@@ -451,6 +456,7 @@
   const errorMessage = ref('')
   const previews = ref<Api.BotManage.BotNotificationPreview[]>([])
   const report = ref<Api.BotManage.BotGroupNotificationReport>()
+  const reportVisible = ref(false)
   const imageUrls = ref<Record<string, string>>({})
   const taskId = ref('')
   const progress = ref(0)
@@ -497,6 +503,11 @@
     TEXT_FALLBACK: '原生交互不可用，降级文字',
     OMITTED_DISABLED: '策略禁用，已跳过',
     OMITTED_INFEASIBLE: '为保证正文与回复额度，已跳过'
+  }
+  function openReport(value: Api.BotManage.BotGroupNotificationReport | null | undefined) {
+    if (!value) return
+    report.value = value
+    reportVisible.value = true
   }
   const request = (): Api.BotManage.BotGroupNotificationRequest => ({
     submissionId: submissionId.value,
@@ -619,6 +630,7 @@
       await discardDraftResources()
       taskId.value = submission.taskId ?? ''
       report.value = submission.report ?? undefined
+      reportVisible.value = Boolean(report.value)
       await loadJobs()
       if (submission.status === 'SCHEDULED') {
         ElMessage.success('定时通知已保存，可在任务记录中查看或取消')
@@ -634,6 +646,7 @@
           }
         )
         report.value = event.result
+        reportVisible.value = Boolean(report.value)
         await loadJobs()
       } else if (submission.error) {
         errorMessage.value = submission.error
@@ -660,6 +673,7 @@
     submittedRequest.value = undefined
     previewSignature.value = ''
     report.value = undefined
+    reportVisible.value = false
     previews.value = []
     errorMessage.value = ''
     taskId.value = ''
@@ -719,6 +733,10 @@
     margin-left: 0;
   }
 
+  .message-add-actions {
+    justify-content: flex-start;
+  }
+
   .policy-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -738,6 +756,14 @@
     padding: 12px;
     margin: 12px 0;
     background: var(--el-fill-color-light);
+    border-radius: 6px;
+  }
+
+  .markdown-preview {
+    padding: 10px;
+    margin-top: 10px;
+    background: var(--el-fill-color-lighter);
+    border: 1px solid var(--el-border-color-lighter);
     border-radius: 6px;
   }
 

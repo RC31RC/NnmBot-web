@@ -48,9 +48,14 @@
       </ElDescriptionsItem>
       <ElDescriptionsItem v-else-if="isRivenWeekly" label="平台">PC</ElDescriptionsItem>
     </ElDescriptions>
-    <ElForm inline class="mt-5 snapshot-filters" @submit.prevent="search">
+    <ElForm inline class="mt-5 snapshot-filters" @submit.prevent>
       <ElFormItem :label="isRivenWeekly ? `武器名称` : `节点／任务`">
-        <ElInput v-model="keyword" clearable placeholder="请输入关键词" @keyup.enter="search" />
+        <ElInput
+          v-model="keyword"
+          clearable
+          placeholder="请输入关键词"
+          @keyup.enter.prevent="search"
+        />
       </ElFormItem>
       <ElFormItem v-if="isSchedule" label="时间范围">
         <ElDatePicker
@@ -67,38 +72,40 @@
     <template v-if="viewMode === 'visualization'">
       <div v-if="isRivenWeekly" class="riven-table-scroll">
         <ElTable :data="rows" border class="riven-table" empty-text="当前没有符合条件的数据">
-          <ElTableColumn prop="weaponName" label="武器" min-width="160" fixed="left" />
-          <ElTableColumn prop="itemType" label="紫卡类型" min-width="130" />
-          <ElTableColumn label="未洗">
-            <ElTableColumn label="均价" min-width="86">
-              <template #default="{ row }">{{ rivenStatistic(row, 'unrolled', 'avg') }}</template>
-            </ElTableColumn>
-            <ElTableColumn label="中位价" min-width="86">
-              <template #default="{ row }">{{
-                rivenStatistic(row, 'unrolled', 'median')
-              }}</template>
-            </ElTableColumn>
-            <ElTableColumn label="范围" min-width="120">
-              <template #default="{ row }">{{ rivenRange(row, 'unrolled') }}</template>
-            </ElTableColumn>
-            <ElTableColumn label="热度" min-width="78">
-              <template #default="{ row }">{{ rivenStatistic(row, 'unrolled', 'pop') }}</template>
-            </ElTableColumn>
+          <ElTableColumn prop="weaponName" label="武器" min-width="160" fixed="left">
+            <template #default="{ row }">
+              <span class="riven-cell-content">
+                <WorldItemImage v-if="row.imageUrl" :src="row.imageUrl" class="riven-weapon-icon" />
+                {{ row.weaponName }}
+              </span>
+            </template>
           </ElTableColumn>
-          <ElTableColumn label="已洗">
-            <ElTableColumn label="均价" min-width="86">
-              <template #default="{ row }">{{ rivenStatistic(row, 'rerolled', 'avg') }}</template>
-            </ElTableColumn>
-            <ElTableColumn label="中位价" min-width="86">
-              <template #default="{ row }">{{
-                rivenStatistic(row, 'rerolled', 'median')
-              }}</template>
-            </ElTableColumn>
-            <ElTableColumn label="范围" min-width="120">
-              <template #default="{ row }">{{ rivenRange(row, 'rerolled') }}</template>
+          <ElTableColumn prop="itemType" label="紫卡类型" min-width="130" />
+          <ElTableColumn v-for="group in rivenGroups" :key="group.key" :label="group.label">
+            <ElTableColumn
+              v-for="column in rivenPriceColumns"
+              :key="column.key"
+              :label="column.label"
+              :min-width="column.width"
+            >
+              <template #default="{ row }">
+                <span class="riven-cell-content">
+                  <WorldItemImage
+                    v-if="rivenCurrencyIcon(row, group.key)"
+                    :src="rivenCurrencyIcon(row, group.key)"
+                    backdrop
+                    class="riven-currency-icon"
+                  />
+                  {{
+                    column.key === 'range'
+                      ? rivenRange(row, group.key)
+                      : rivenStatistic(row, group.key, column.key)
+                  }}
+                </span>
+              </template>
             </ElTableColumn>
             <ElTableColumn label="热度" min-width="78">
-              <template #default="{ row }">{{ rivenStatistic(row, 'rerolled', 'pop') }}</template>
+              <template #default="{ row }">{{ rivenStatistic(row, group.key, 'pop') }}</template>
             </ElTableColumn>
           </ElTableColumn>
         </ElTable>
@@ -134,7 +141,7 @@
 
 <script setup lang="ts">
   import { computed, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useDocumentVisibility, useWindowSize } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
   import {
     queryArbitration,
@@ -147,6 +154,7 @@
   import { formatWorldTimestamp } from './use-world-clock'
   import WorldDataTable from './world-data-table.vue'
   import WorldFieldTree from './world-field-tree.vue'
+  import WorldItemImage from './world-item-image.vue'
 
   const props = defineProps<{
     kind: 'arbitration' | 'kuva-missions' | 'steel-incursions' | 'riven-weekly'
@@ -225,45 +233,66 @@
     return title == null || title === '' ? `第 ${index + 1} 条` : String(title)
   }
 
-  let requestSequence = 0
-  let requestInFlight = false
+  let currentRequest: AbortController | undefined
   const load = async (silent = false) => {
-    if (requestInFlight) return
-    requestInFlight = true
-    const sequence = ++requestSequence
+    if (silent && currentRequest) return
+    currentRequest?.abort()
+    const request = new AbortController()
+    currentRequest = request
+    const { signal } = request
     if (!silent) loading.value = true
     try {
       const query = { keyword: keyword.value, current: current.value, size: size.value }
       const result = isArbitration.value
-        ? await queryArbitration({
-            ...query,
-            from: timeRange.value?.[0]?.toISOString(),
-            until: timeRange.value?.[1]?.toISOString()
-          })
+        ? await queryArbitration(
+            {
+              ...query,
+              from: timeRange.value?.[0]?.toISOString(),
+              until: timeRange.value?.[1]?.toISOString()
+            },
+            signal
+          )
         : isKuvaMissions.value
-          ? await queryKuvaMissions(query)
+          ? await queryKuvaMissions(query, signal)
           : isSteelIncursions.value
-            ? await querySteelIncursions({
-                ...query,
-                from: timeRange.value?.[0]?.toISOString(),
-                until: timeRange.value?.[1]?.toISOString()
-              })
-            : await queryRivenWeekly({
-                ...query,
-                platform: 'pc'
-              })
-      if (sequence === requestSequence) snapshot.value = result
+            ? await querySteelIncursions(
+                {
+                  ...query,
+                  from: timeRange.value?.[0]?.toISOString(),
+                  until: timeRange.value?.[1]?.toISOString()
+                },
+                signal
+              )
+            : await queryRivenWeekly(
+                {
+                  ...query,
+                  platform: 'pc'
+                },
+                signal
+              )
+      if (!signal.aborted) snapshot.value = result
     } catch {
-      if (!silent) ElMessage.error('当前快照读取失败，已保留上次成功数据')
+      if (!silent && !signal.aborted) ElMessage.error('当前快照读取失败，已保留上次成功数据')
     } finally {
-      requestInFlight = false
-      if (sequence === requestSequence && !silent) loading.value = false
+      if (currentRequest === request) {
+        currentRequest = undefined
+        loading.value = false
+      }
     }
   }
   const search = () => {
     current.value = 1
     return load()
   }
+  const rivenGroups = [
+    { key: 'unrolled', label: '未洗' },
+    { key: 'rerolled', label: '已洗' }
+  ] as const
+  const rivenPriceColumns = [
+    { key: 'avg', label: '均价', width: 86 },
+    { key: 'median', label: '中位价', width: 86 },
+    { key: 'range', label: '范围', width: 120 }
+  ] as const
   const rivenStatistic = (
     row: Record<string, unknown>,
     variant: 'unrolled' | 'rerolled',
@@ -274,6 +303,10 @@
     const value = (statistics as Record<string, unknown>)[field]
     return value == null ? '-' : String(value)
   }
+  const rivenCurrencyIcon = (row: Record<string, unknown>, variant: 'unrolled' | 'rerolled') => {
+    const statistics = row[variant] as Record<string, unknown> | null | undefined
+    return statistics?.currencyIconUrl
+  }
   const rivenRange = (row: Record<string, unknown>, variant: 'unrolled' | 'rerolled') => {
     const statistics = row[variant]
     if (statistics === null || typeof statistics !== 'object') return '-'
@@ -282,6 +315,7 @@
     return `${values.min ?? '-'} - ${values.max ?? '-'}`
   }
   const refreshInterval = 90_000
+  const visibility = useDocumentVisibility()
   let pollingTimer: number | undefined
   let pageActivated = true
   const stopPolling = () => {
@@ -291,12 +325,12 @@
   }
   const updatePolling = () => {
     stopPolling()
-    if (!props.active || !pageActivated) return
+    if (!props.active || !pageActivated || visibility.value !== 'visible') return
     pollingTimer = window.setInterval(() => {
       void load(true).catch(() => undefined)
     }, refreshInterval)
   }
-  watch(() => props.active, updatePolling, { immediate: true })
+  watch([() => props.active, visibility], updatePolling, { immediate: true })
   onActivated(() => {
     pageActivated = true
     updatePolling()
@@ -305,8 +339,11 @@
     pageActivated = false
     stopPolling()
   })
-  onUnmounted(stopPolling)
-  useRouteDataLoader(load)
+  onUnmounted(() => {
+    stopPolling()
+    currentRequest?.abort()
+  })
+  useRouteDataLoader(() => load())
 </script>
 
 <style scoped>
@@ -330,6 +367,22 @@
 
   .riven-table {
     min-width: 1080px;
+  }
+
+  .riven-cell-content {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .riven-weapon-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .riven-currency-icon {
+    width: 20px;
+    height: 20px;
   }
 
   @media (width <= 767px) {

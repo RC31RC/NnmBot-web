@@ -10,13 +10,36 @@
         />
         <div>
           <strong>{{ display(region.syndicate, title) }}</strong>
+          <p v-if="isFornax(region) && typeof region.seed === 'number'" class="bounty-hint">
+            官方轮次种子 {{ region.seed }}
+          </p>
           <p v-if="worldExpiry(region)" class="bounty-hint">
-            距离轮换 <WorldCountdown :expiry="worldExpiry(region)!" :now-ms="nowMs" />
+            距离轮换 <WorldCountdown :expiry="worldExpiry(region)!" />
           </p>
         </div>
       </header>
       <template v-if="supplemental">
-        <p v-if="supplementNotice(region.supplementStatus)" class="bounty-hint">
+        <article v-if="records(region.siteBounties).length" class="bounty-cycle">
+          <p v-if="supplementNotice(region.supplementStatus)" class="bounty-hint">
+            {{ supplementNotice(region.supplementStatus) }}
+          </p>
+          <section v-for="site in records(region.siteBounties)" :key="String(site.key)">
+            <h3>{{ site.name }}</h3>
+            <ol class="bounty-site-jobs">
+              <li v-for="job in records(site.jobs)" :key="String(job.tier)">
+                <div class="bounty-site-task">
+                  <strong>{{ job.tier }} · {{ job.missionType }}</strong>
+                  <span>{{ job.challengeDescription }}</span>
+                </div>
+                <span v-if="difficulty(job.normal)">普通 {{ difficulty(job.normal) }}</span>
+                <span v-if="difficulty(job.steelPath)">钢铁 {{ difficulty(job.steelPath) }}</span>
+                <small v-if="readable(job.node)" class="bounty-hint">{{ job.node }}</small>
+              </li>
+            </ol>
+          </section>
+          <small class="bounty-hint">任务来源 · worldstate.wf.wiki</small>
+        </article>
+        <p v-else-if="supplementNotice(region.supplementStatus)" class="bounty-hint">
           {{ supplementNotice(region.supplementStatus) }}
         </p>
         <article v-if="records(region.supplementalJobs).length" class="bounty-cycle">
@@ -26,10 +49,19 @@
               v-for="(job, jobIndex) in records(region.supplementalJobs)"
               :key="`${String(job.tier ?? jobIndex)}-${String(job.node ?? jobIndex)}`"
             >
-              <strong>
-                第 {{ String(job.tier ?? jobIndex + 1) }} 档 ·
-                {{ display(job.missionType, display(job.missionTypeKey, '任务类型未解析')) }}
-              </strong>
+              <div class="bounty-tier-heading">
+                <strong>
+                  第 {{ String(job.tier ?? jobIndex + 1) }} 档 ·
+                  {{ display(job.missionType, display(job.missionTypeKey, '任务类型未解析')) }}
+                </strong>
+                <div
+                  v-if="difficulty(job.normal) || difficulty(job.steelPath)"
+                  class="bounty-tier-difficulties"
+                >
+                  <span v-if="difficulty(job.normal)">普通 {{ difficulty(job.normal) }}</span>
+                  <span v-if="difficulty(job.steelPath)">钢铁 {{ difficulty(job.steelPath) }}</span>
+                </div>
+              </div>
               <p class="bounty-hint"
                 >节点：{{ display(job.nodeName, display(job.node, '节点未解析')) }}</p
               >
@@ -39,7 +71,6 @@
               <p v-if="readable(job.challengeDescription)" class="bounty-hint">
                 {{ formatWorldData(job.challengeDescription) }}
               </p>
-              <p v-if="readable(job.allyName)" class="bounty-hint">支援：{{ job.allyName }}</p>
               <div
                 v-if="records(record(job.candidateRewardPool).rewards).length"
                 class="bounty-stage"
@@ -59,7 +90,7 @@
                       loading="lazy"
                       class="bounty-reward-image"
                     />
-                    {{ display(reward.displayName, display(reward.itemKey, '')) }}
+                    {{ rewardLabel(reward) }}
                     <span v-if="reward.count">× {{ reward.count }}</span>
                     <span v-if="typeof reward.probability === 'number'" class="bounty-hint">
                       · 概率 {{ percentage(reward.probability) }}
@@ -70,40 +101,18 @@
             </li>
           </ol>
         </article>
-        <p v-else class="bounty-hint">当前没有可安全合并的补充任务。</p>
-        <section v-if="records(region.staticRewardPools).length" class="bounty-pool-section">
-          <h3>地区静态候选奖池</h3>
-          <div class="bounty-grid">
-            <article
-              v-for="(pool, poolIndex) in records(region.staticRewardPools)"
-              :key="String(pool.poolId ?? poolIndex)"
-              class="bounty-job"
-            >
-              <strong>{{
-                display(pool.name, display(pool.poolId, `候选奖池 ${poolIndex + 1}`))
-              }}</strong>
-              <ul v-if="records(pool.rewards).length" class="bounty-rewards">
-                <li v-for="(reward, rewardIndex) in records(pool.rewards)" :key="rewardIndex">
-                  <WorldItemImage
-                    :src="reward.imageUrl"
-                    :layers="reward.imageLayers"
-                    loading="lazy"
-                    class="bounty-reward-image"
-                  />
-                  {{ display(reward.displayName, display(reward.itemKey, '')) }}
-                  <span v-if="reward.count">× {{ reward.count }}</span>
-                  <span v-if="typeof reward.probability === 'number'" class="bounty-hint">
-                    · 概率 {{ percentage(reward.probability) }}
-                  </span>
-                </li>
-              </ul>
-              <p v-else class="bounty-hint">奖池奖励尚未收录。</p>
-            </article>
-          </div>
-          <p class="bounty-hint">尚无完整的本轮任务与奖池档位对应，候选奖励暂按地区展示。</p>
-        </section>
+        <p
+          v-else-if="
+            !records(region.siteBounties).length &&
+            !records(region.jobs).length &&
+            !supplementNotice(region.supplementStatus)
+          "
+          class="bounty-hint"
+        >
+          当前没有可安全合并的补充任务。
+        </p>
       </template>
-      <template v-else>
+      <template v-if="!supplemental || records(region.jobs).length">
         <div v-if="records(region.jobs).length" class="bounty-job-list">
           <article
             v-for="(job, jobIndex) in records(region.jobs)"
@@ -115,13 +124,21 @@
               formatWorldData(job.description)
             }}</p>
             <p class="bounty-hint">
-              <span v-if="job.minEnemyLevel != null">
-                敌人等级 {{ job.minEnemyLevel }}–{{ job.maxEnemyLevel }}
+              <span v-if="enemyLevels(job.minEnemyLevel, job.maxEnemyLevel)">
+                敌人{{ enemyLevels(job.minEnemyLevel, job.maxEnemyLevel) }}
               </span>
               <span v-if="!job.isVault && records(job.stages).length" class="bounty-stage-count">
                 {{ records(job.stages).length }} 阶段
               </span>
               <span v-if="job.endless" class="bounty-stage-count">无尽赏金</span>
+              <ElTag
+                v-if="readable(job.rewardRotation)"
+                size="small"
+                effect="plain"
+                class="bounty-rotation"
+              >
+                轮换 {{ job.rewardRotation }}
+              </ElTag>
             </p>
             <section v-if="stageGroupsByJob.get(job)?.length" class="bounty-stage">
               <strong>{{ job.isVault ? '隔离库阶段' : '阶段候选目标' }}</strong>
@@ -139,17 +156,9 @@
               </dl>
             </section>
             <section class="bounty-stage">
-              <strong>{{ job.isVault ? '本轮完成奖励' : '本轮奖励池' }}</strong>
-              <ElTag
-                v-if="readable(job.rewardRotation)"
-                size="small"
-                effect="plain"
-                class="bounty-rotation"
-              >
-                轮换 {{ job.rewardRotation }}
-              </ElTag>
-              <ul v-if="records(job.rewards).length" class="bounty-rewards bounty-pool-rewards">
-                <li v-for="reward in poolRewards(job.rewards)" :key="reward.key">
+              <strong v-if="job.isVault">完成奖励</strong>
+              <ul v-if="rewardsByJob.get(job)?.length" class="bounty-rewards bounty-pool-rewards">
+                <li v-for="reward in rewardsByJob.get(job)" :key="reward.key">
                   <WorldItemImage
                     :src="reward.imageUrl"
                     :layers="reward.imageLayers"
@@ -167,18 +176,68 @@
                   </div>
                 </li>
               </ul>
-              <p v-else-if="!job.rewardNotice" class="bounty-hint">本轮奖池内容尚未收录。</p>
+              <p v-else-if="!job.rewardNotice" class="bounty-hint">
+                {{ job.rotationOnly ? '本轮仅有固定奖励' : '本轮掉落资料尚未收录。' }}
+              </p>
               <p v-if="readable(job.rewardNotice)" class="bounty-hint">{{ job.rewardNotice }}</p>
             </section>
           </article>
         </div>
         <p v-else class="bounty-hint">官方快照没有下发本轮赏金任务明细。</p>
-        <p v-if="records(region.staticRewardPools).length" class="bounty-hint">
+        <div v-if="records(region.campBounties).length" class="bounty-grid bounty-camps">
+          <article
+            v-for="camp in records(region.campBounties)"
+            :key="String(camp.label)"
+            class="bounty-job"
+          >
+            <h3>{{ camp.label }}</h3>
+            <p>{{ (Array.isArray(camp.missions) ? camp.missions : []).join('、') }}</p>
+          </article>
+        </div>
+        <p v-if="!supplemental && records(region.staticRewardPools).length" class="bounty-hint">
           另有
           {{ records(region.staticRewardPools).length }}
-          组官方静态候选奖池；未确定属于本轮哪项任务，不与任务奖励混用。
+          组候选掉落尚未匹配到本轮任务。
         </p>
       </template>
+      <section
+        v-if="supplemental && !isFornax(region) && records(region.staticRewardPools).length"
+        class="bounty-pool-section"
+      >
+        <h3>候选掉落</h3>
+        <div class="bounty-grid">
+          <details
+            v-for="(pool, poolIndex) in records(region.staticRewardPools)"
+            :key="String(pool.poolId ?? poolIndex)"
+            class="bounty-job"
+            :open="
+              region.supplementStatus !== WorldStateBountySupplementStatus.OfficialRotationOnly
+            "
+          >
+            <summary>
+              {{ display(pool.name, display(pool.poolId, `候选掉落 ${poolIndex + 1}`)) }}
+              <small v-if="difficulty(pool)" class="bounty-hint">{{ difficulty(pool) }}</small>
+            </summary>
+            <ul v-if="records(pool.rewards).length" class="bounty-rewards">
+              <li v-for="(reward, rewardIndex) in records(pool.rewards)" :key="rewardIndex">
+                <WorldItemImage
+                  :src="reward.imageUrl"
+                  :layers="reward.imageLayers"
+                  loading="lazy"
+                  class="bounty-reward-image"
+                />
+                {{ rewardLabel(reward) }}
+                <span v-if="reward.count">× {{ reward.count }}</span>
+                <span v-if="typeof reward.probability === 'number'" class="bounty-hint">
+                  · 概率 {{ percentage(reward.probability) }}
+                </span>
+              </li>
+            </ul>
+            <p v-else class="bounty-hint">掉落资料尚未收录。</p>
+          </details>
+        </div>
+        <p class="bounty-hint">本轮任务档位尚未匹配完整，候选掉落暂按地区展示。</p>
+      </section>
     </section>
   </div>
 </template>
@@ -187,14 +246,12 @@
   import { computed } from 'vue'
   import WorldItemImage from './world-item-image.vue'
   import WorldCountdown from './world-countdown.vue'
-  import { formatWorldData } from './world-data-fields'
-  import { WorldStateBountySupplementStatus } from './world-data-fields'
+  import { formatWorldData, WorldStateBountySupplementStatus } from './world-data-fields'
   import { worldExpiry } from './use-world-clock'
 
   defineOptions({ name: 'WorldStateBountyList' })
   const props = defineProps<{
     entries: Record<string, unknown>[]
-    nowMs: number
     title: string
     supplemental?: boolean
   }>()
@@ -213,6 +270,16 @@
   const readable = (value: unknown): value is string =>
     typeof value === 'string' && value.length > 0
   const display = (value: unknown, fallback: string) => (readable(value) ? value : fallback)
+  const enemyLevels = (minimum: unknown, maximum: unknown) => {
+    if (typeof minimum !== 'number' || typeof maximum !== 'number') return ''
+    return minimum === maximum ? `等级 ${minimum}` : `等级 ${minimum}–${maximum}`
+  }
+  const difficulty = (value: unknown) => {
+    const { minEnemyLevel, maxEnemyLevel, standing } = record(value)
+    const levels = enemyLevels(minEnemyLevel, maxEnemyLevel)
+    return levels && typeof standing === 'number' ? `${levels} · ${standing} 声望` : levels
+  }
+  const isFornax = (region: Record<string, unknown>) => region.syndicateKey === 'TauFornaxSyndicate'
   const rewardLabel = (reward: Record<string, unknown>) =>
     display(reward.displayName, display(reward.itemKey, display(reward.item, '')))
   const image = (value: unknown) =>
@@ -221,6 +288,10 @@
     typeof value === 'number' ? `${(value * 100).toFixed(1)}%` : '-'
   const supplementNotice = (status: unknown) => {
     switch (status) {
+      case WorldStateBountySupplementStatus.FornaxWiki:
+        return 'Wiki 条件仅供参考，普通与钢铁之路共用。'
+      case WorldStateBountySupplementStatus.OfficialRotationOnly:
+        return '已同步官方轮换时间，本轮任务明细暂未公布。'
       case WorldStateBountySupplementStatus.ExpiryMatchesOfficial:
         return '补充任务的轮次已与官方到期时间核对一致。'
       case WorldStateBountySupplementStatus.ExpiryMismatchNotMerged:
@@ -265,7 +336,7 @@
       )
   )
 
-  const poolRewards = (value: unknown) => {
+  const poolRewards = (job: Record<string, unknown>) => {
     const entries = new Map<
       string,
       {
@@ -277,7 +348,8 @@
         rates: Set<number>
       }
     >()
-    for (const reward of records(value)) {
+    for (const reward of records(job.rewards)) {
+      if (job.rotationOnly && reward.fixedAcrossRotations) continue
       const label = rewardLabel(reward)
       if (!label) continue
       const count = typeof reward.count === 'number' ? reward.count : undefined
@@ -298,6 +370,14 @@
       }
     })
   }
+  const rewardsByJob = computed(
+    () =>
+      new Map(
+        props.entries.flatMap((region) =>
+          records(region.jobs).map((job) => [job, poolRewards(job)] as const)
+        )
+      )
+  )
 </script>
 
 <style scoped>
@@ -343,6 +423,12 @@
     font-size: 16px;
   }
 
+  .bounty-job > summary,
+  .bounty-stage > summary {
+    font-weight: 600;
+    cursor: pointer;
+  }
+
   .bounty-cycle {
     padding: 12px 14px;
     margin-bottom: 18px;
@@ -368,6 +454,24 @@
 
   .bounty-tiers p {
     margin: 5px 0 0;
+  }
+
+  .bounty-tier-heading,
+  .bounty-tier-difficulties {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: baseline;
+  }
+
+  .bounty-tier-difficulties {
+    justify-content: flex-end;
+    margin-inline-start: auto;
+    color: var(--el-text-color-secondary);
+  }
+
+  .bounty-tier-difficulties > span {
+    white-space: nowrap;
   }
 
   .bounty-pool-section {
@@ -410,6 +514,10 @@
     margin: 2px 0 0;
     color: var(--el-text-color-secondary);
     overflow-wrap: anywhere;
+  }
+
+  .bounty-camps {
+    margin-top: 8px;
   }
 
   .bounty-rewards {
@@ -455,5 +563,36 @@
     align-items: center;
     margin: 3px 0;
     overflow-wrap: anywhere;
+  }
+
+  .bounty-site-jobs {
+    display: grid;
+    gap: 4px;
+    padding: 0;
+    margin: 6px 0 14px;
+    list-style: none;
+  }
+
+  .bounty-site-jobs li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: baseline;
+    padding: 6px 10px;
+    overflow-wrap: anywhere;
+    background: var(--el-fill-color-light);
+    border-radius: 6px;
+  }
+
+  .bounty-site-task {
+    display: flex;
+    flex: 1 1 280px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: baseline;
+  }
+
+  .bounty-site-jobs small {
+    flex: 1 0 100%;
   }
 </style>

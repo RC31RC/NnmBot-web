@@ -1,4 +1,9 @@
 node_modules
+/.pnpm-store/
+/.workbuddy/
+*.log
+*.tsbuildinfo
+.eslintcache
 .DS_Store
 .idea/
 dist

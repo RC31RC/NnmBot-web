@@ -1,5 +1,14 @@
-import { useIntervalFn } from '@vueuse/core'
-import { ref } from 'vue'
+import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
+import {
+  computed,
+  onActivated,
+  onDeactivated,
+  provide,
+  ref,
+  watch,
+  type InjectionKey,
+  type Ref
+} from 'vue'
 
 const SECOND_MS = 1000
 const EPOCH_MS_THRESHOLD = 100_000_000_000
@@ -14,22 +23,42 @@ const worldDateTime = new Intl.DateTimeFormat('zh-CN', {
   hourCycle: 'h23'
 })
 
-/** 服务端当前时间为校时基准；页面每秒仅更新本地数字，不触发 HTTP 请求。 */
-export function useWorldClock() {
+export const worldClockKey: InjectionKey<Readonly<Ref<number>>> = Symbol('warframe-world-clock')
+
+/** 以服务端时间校时，仅由当前可见页面的倒计时订阅每秒变化。 */
+export function useWorldClock(isSectionActive: () => boolean) {
+  const routeActive = ref(true)
+  const visibility = useDocumentVisibility()
+  const active = computed(
+    () => routeActive.value && isSectionActive() && visibility.value === 'visible'
+  )
+  onActivated(() => (routeActive.value = true))
+  onDeactivated(() => (routeActive.value = false))
   const nowMs = ref(Date.now())
   let serverEpoch = nowMs.value
   let receivedAt = performance.now()
   const tick = () => {
     nowMs.value = serverEpoch + performance.now() - receivedAt
   }
-  useIntervalFn(tick, SECOND_MS)
+  const { pause, resume } = useIntervalFn(tick, SECOND_MS, { immediate: false })
+  watch(
+    active,
+    (isActive) => {
+      if (isActive) {
+        tick()
+        resume()
+      } else pause()
+    },
+    { immediate: true }
+  )
+  provide(worldClockKey, nowMs)
   const sync = (servedAt?: string) => {
     const parsed = servedAt ? Date.parse(servedAt) : NaN
     serverEpoch = Number.isFinite(parsed) ? parsed : Date.now()
     receivedAt = performance.now()
     tick()
   }
-  return { nowMs, sync }
+  return { active, nowMs, sync }
 }
 
 /** 仅接受带时区的绝对时刻，避免把摘要里的 MM-dd HH:mm 误认为截止时间。 */

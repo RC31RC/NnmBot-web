@@ -9,7 +9,9 @@
       <template #left>
         <div>
           <h2 class="m-0 text-lg font-medium">玄骸武器</h2>
-          <p class="m-0 mt-1 text-sm text-g-600">元素与加成由本轮人工确认，换轮后清空。</p>
+          <p class="m-0 mt-1 text-sm text-g-600"
+            >优先显示本轮人工确认的加成，清除后显示 Wiki 采集值，可能有更新延迟。</p
+          >
         </div>
       </template>
     </ArtTableHeader>
@@ -22,7 +24,7 @@
         </h3>
         <p class="vendor-window">
           <span>下次轮换 {{ formatWorldTimestamp(vendor.expiry) }}</span>
-          <span>剩余 <WorldCountdown :expiry="vendor.expiry" :now-ms="nowMs" /></span>
+          <span>剩余 <WorldCountdown :expiry="vendor.expiry" /></span>
         </p>
         <ElEmpty v-if="!vendor.weapons.length" description="请先采纳对应的官方 Vendor 资料" />
         <div v-else class="vendor-weapons">
@@ -30,13 +32,14 @@
             <ElImage v-if="weapon.imageUrl" :src="weapon.imageUrl" fit="contain" loading="lazy" />
             <div>
               <strong>{{ weapon.name }}</strong>
-              <p v-if="weapon.price">{{ weapon.price }}</p>
+              <WorldPrices :value="weapon.prices" :backdrop="false" />
               <ElTag
                 v-if="weapon.element && weapon.bonusPercent != null"
                 type="success"
                 effect="plain"
               >
-                {{ elementLabel(weapon.element) }} {{ weapon.bonusPercent }}%
+                {{ elementLabel(weapon.element) }} {{ weapon.bonusPercent }}% ·
+                {{ weapon.bonusSource }}
               </ElTag>
               <p v-else class="vendor-muted">元素及加成待填写</p>
             </div>
@@ -46,7 +49,7 @@
               type="primary"
               @click="edit(vendor.code, vendor.round, weapon)"
             >
-              {{ weapon.element ? '修改' : '填写' }}
+              {{ weapon.bonusSource === '人工确认' ? '修改' : '填写' }}
             </ElButton>
           </article>
         </div>
@@ -70,8 +73,12 @@
         </ElFormItem>
       </ElForm>
       <template #footer>
-        <ElButton v-if="selected?.element" text :disabled="saving" @click="save(true)"
-          >清除记录</ElButton
+        <ElButton
+          v-if="selected?.bonusSource === '人工确认'"
+          text
+          :disabled="saving"
+          @click="save(true)"
+          >清除人工确认</ElButton
         >
         <ElButton @click="editorVisible = false">取消</ElButton>
         <ElButton
@@ -97,10 +104,11 @@
     type WeaponVendorRotation
   } from '@/api/warframe-runtime'
   import WorldCountdown from './world-countdown.vue'
+  import WorldPrices from './world-prices.vue'
   import { formatWorldTimestamp, useWorldClock } from './use-world-clock'
 
   const props = defineProps<{ active: boolean }>()
-  const { nowMs } = useWorldClock()
+  const { active, nowMs } = useWorldClock(() => props.active)
   const rotation = ref<WeaponVendorRotation>()
   const loading = ref(false)
   const saving = ref(false)
@@ -124,9 +132,9 @@
     immediate: false
   })
   watch(
-    () => props.active,
-    (active) => {
-      if (active) {
+    active,
+    (isActive) => {
+      if (isActive) {
         void load().catch(() => undefined)
         resume()
       } else pause()
@@ -139,7 +147,7 @@
       const deadline = Date.parse(expiry)
       return previous < deadline && deadline <= now
     })
-    if (props.active && expired) void load().catch(() => undefined)
+    if (active.value && expired) void load().catch(() => undefined)
   })
 
   const elementLabel = (code: string) =>

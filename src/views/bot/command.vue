@@ -3,7 +3,7 @@
     <div class="art-table-card art-card p-5 command-panel" style="margin-top: 0">
       <ArtTableHeader
         v-model:columns="columnChecks"
-        :loading="loading"
+        :loading="commandControlsDisabled"
         :layout="tableHeaderLayout"
         @refresh="() => loadCommands(true)"
       >
@@ -37,16 +37,16 @@
 
       <div v-if="effectiveView === 'card'" class="command-card-list mt-5">
         <div v-if="loading && commands.length === 0" class="command-loading-grid">
-          <div v-for="index in 4" :key="index" class="command-loading-card">
+          <ArtRecordCard v-for="index in 4" :key="index" class="command-card">
             <ElSkeleton :rows="4" animated />
-          </div>
+          </ArtRecordCard>
         </div>
         <ElEmpty v-else-if="!loading && visibleCommands.length === 0" description="暂无命令" />
         <div v-else class="command-card-grid">
-          <article
+          <ArtRecordCard
             v-for="command in visibleCommands"
             :key="command.code"
-            class="command-card art-card"
+            class="command-card"
           >
             <div class="command-card__header">
               <div class="min-w-0">
@@ -60,10 +60,12 @@
                 </span>
               </div>
               <ElSwitch
-                v-if="hasAuth('bot:command:update')"
-                v-model="command.enabled"
-                :loading="savingCommandCode === command.code"
-                @change="save(command)"
+                v-if="canUpdateCommand"
+                :model-value="command.enabled"
+                aria-label="启用命令"
+                :disabled="commandControlsDisabled"
+                :loading="isSavingFlag(command, 'enabled')"
+                @change="updateCommandFlag(command, 'enabled', $event === true)"
               />
               <ElTag v-else :type="command.enabled ? 'success' : 'info'">
                 {{ command.enabled ? '启用' : '停用' }}
@@ -72,44 +74,64 @@
             <p class="command-card__description">{{ command.description || '暂无说明' }}</p>
             <div class="command-card__fields">
               <div>
-                <span>帮助菜单</span>
-                <strong>{{ command.showInHelp ? '显示' : '隐藏' }}</strong>
-              </div>
-              <div>
                 <span>触发词</span>
-                <strong>{{ triggerSummary(command.triggers) }}</strong>
+                <strong class="command-card__scroll-value" tabindex="0" @wheel="scrollCardValue">
+                  {{ triggerSummary(command.triggers) }}
+                </strong>
               </div>
               <div>
                 <span>冷却秒数</span>
                 <strong>{{ command.cooldownSeconds ?? 0 }}</strong>
               </div>
               <div>
-                <span>触发者提及</span>
-                <strong>{{ command.mentionInvoker ? '启用' : '关闭' }}</strong>
+                <span>系统角色</span>
+                <strong class="command-card__scroll-value" tabindex="0" @wheel="scrollCardValue">
+                  {{ systemRoleSummary(command.systemRoles) }}
+                </strong>
               </div>
               <div>
                 <span>群组角色</span>
-                <strong>{{ groupRoleText(command.groupRoleRequired) }}</strong>
+                <strong class="command-card__scroll-value" tabindex="0" @wheel="scrollCardValue">
+                  {{ groupRoleText(command.groupRoleRequired) }}
+                </strong>
               </div>
               <div>
-                <span>HTML 模板</span>
-                <strong>{{
-                  templates.find((template) => template.id === command.templateId)?.name ||
-                  (command.templateId ? `#${command.templateId}` : '-')
-                }}</strong>
+                <span>回复时提及</span>
+                <ElSwitch
+                  v-if="canUpdateCommand"
+                  :model-value="command.mentionInvoker"
+                  aria-label="回复时提及触发者"
+                  :disabled="commandControlsDisabled"
+                  :loading="isSavingFlag(command, 'mentionInvoker')"
+                  @change="updateCommandFlag(command, 'mentionInvoker', $event === true)"
+                />
+                <strong v-else>{{ command.mentionInvoker ? '启用' : '关闭' }}</strong>
               </div>
               <div>
-                <span>权限覆盖</span>
-                <strong>{{ command.permissionOverride || '-' }}</strong>
+                <span>成员记录</span>
+                <ElSwitch
+                  v-if="command.id && canUpdateCommand"
+                  :model-value="command.memberRecordRequired"
+                  aria-label="要求成员记录"
+                  :disabled="commandControlsDisabled"
+                  :loading="isSavingFlag(command, 'memberRecordRequired')"
+                  @change="updateCommandFlag(command, 'memberRecordRequired', $event === true)"
+                />
+                <strong v-else>{{ command.memberRecordRequired ? '必需' : '不限' }}</strong>
               </div>
             </div>
-            <div v-if="hasAuth('bot:command:update')" class="command-card__footer">
-              <ElButton link type="primary" @click="edit(command)">
+            <div v-if="canUpdateCommand" class="command-card__footer">
+              <ElButton
+                link
+                type="primary"
+                :disabled="commandControlsDisabled"
+                @click="edit(command)"
+              >
                 <ArtSvgIcon icon="ri:edit-line" class="mr-1" />
                 编辑命令
               </ElButton>
             </div>
-          </article>
+          </ArtRecordCard>
         </div>
       </div>
 
@@ -124,15 +146,23 @@
       />
     </div>
 
-    <ElDialog v-model="dialogVisible" title="编辑命令" width="720px">
-      <ElForm v-if="editing" v-loading="dialogLoading" label-width="90px">
+    <ElDialog
+      v-model="dialogVisible"
+      title="编辑命令"
+      width="min(860px, calc(100vw - 24px))"
+      class="command-dialog"
+    >
+      <ElForm v-if="editing" v-loading="dialogLoading" label-position="top" class="command-form">
         <ElFormItem label="命令">
           <ElInput v-model="editing.name" />
         </ElFormItem>
-        <ElFormItem label="说明">
+        <ElFormItem label="冷却秒数">
+          <ElInputNumber v-model="editing.cooldownSeconds" :min="0" :max="86400" />
+        </ElFormItem>
+        <ElFormItem label="说明" class="command-form__full">
           <ElInput v-model="editing.description" type="textarea" :rows="2" />
         </ElFormItem>
-        <ElFormItem label="触发词">
+        <ElFormItem label="触发词" class="command-form__full">
           <div class="trigger-editor">
             <div
               v-for="(trigger, index) in editing.triggers"
@@ -164,60 +194,18 @@
             </ElButton>
           </div>
         </ElFormItem>
-        <ElFormItem label="冷却秒数">
-          <ElInputNumber v-model="editing.cooldownSeconds" :min="0" :max="86400" />
-        </ElFormItem>
-        <ElFormItem label="回复时提及">
-          <ElSwitch v-model="editing.mentionInvoker" />
-          <span class="ml-2 text-sm text-g-600">仅支持提及能力的渠道会生效</span>
-        </ElFormItem>
-        <ElFormItem label="HTML 模板">
-          <div class="flex w-full items-center gap-2">
-            <ElSelect
-              v-model="editing.templateId"
-              class="min-w-0 flex-1"
-              clearable
-              filterable
-              placeholder="请选择一个 HTML 模板"
-            >
-              <ElOption
-                v-for="template in availableTemplates"
-                :key="template.id"
-                :label="template.name"
-                :value="template.id"
-                :disabled="!template.enabled && editing.templateId !== template.id"
-              />
-            </ElSelect>
-            <ElPopover
-              v-if="selectedTemplate"
-              placement="right"
-              trigger="hover"
-              :width="430"
-              :show-after="180"
-            >
-              <template #reference>
-                <button
-                  type="button"
-                  class="flex h-8 w-8 shrink-0 items-center justify-center text-g-500"
-                  aria-label="预览模板"
-                >
-                  <ArtSvgIcon icon="ri:eye-line" />
-                </button>
-              </template>
-              <iframe
-                :srcdoc="selectedTemplate.htmlContent"
-                sandbox=""
-                class="h-[300px] w-[400px] border-0 bg-white"
-                title="HTML 模板预览"
-              />
-            </ElPopover>
+        <ElFormItem label="回复时提及" class="command-form__full">
+          <div class="command-form__switch">
+            <ElSwitch v-model="editing.mentionInvoker" aria-label="回复时提及" />
+            <span class="command-form__hint">仅在支持提及的渠道生效</span>
           </div>
         </ElFormItem>
 
-        <ElDivider content-position="left">使用权限</ElDivider>
+        <ElDivider content-position="left" class="command-form__full">使用权限</ElDivider>
         <ElFormItem label="系统角色">
           <ElSelect
             v-model="assignedSystemRoleIds"
+            @change="enableMemberRecordGate($event.length > 0)"
             multiple
             clearable
             class="w-full"
@@ -231,6 +219,9 @@
               :disabled="!role.enabled"
             />
           </ElSelect>
+          <span class="command-form__hint"
+            >按发送者的 QQ 号匹配后台账号，拥有任一所选角色即可使用</span
+          >
         </ElFormItem>
         <ElFormItem label="群组角色">
           <ElSelect
@@ -239,16 +230,27 @@
             class="w-full"
             placeholder="不限制群组角色"
           >
+            <template #label="{ value }">{{ groupRoleText(value) }}</template>
             <ElOption label="群主或管理员" value="ADMIN" />
             <ElOption label="仅群主" value="OWNER" />
           </ElSelect>
+          <span class="command-form__hint">读取 QQ 官方或 OneBot 消息中的发送者角色</span>
         </ElFormItem>
-        <ElDivider content-position="left">积分规则</ElDivider>
-        <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-          <ElFormItem label="启用扣费" class="mb-0">
-            <ElSwitch v-model="commandCost.enabled" />
+        <ElFormItem label="要求成员记录" class="command-form__full">
+          <div class="command-form__switch">
+            <ElSwitch v-model="editing.memberRecordRequired" aria-label="要求成员记录" />
+            <span class="command-form__hint">发送者须在逻辑群组中已有可用的成员记录</span>
+          </div>
+        </ElFormItem>
+        <ElDivider content-position="left" class="command-form__full">积分规则</ElDivider>
+        <div class="command-form__full command-form__points">
+          <ElFormItem label="启用扣费">
+            <ElSwitch
+              v-model="commandCost.enabled"
+              @change="enableMemberRecordGate($event === true)"
+            />
           </ElFormItem>
-          <ElFormItem label="扣除积分" class="mb-0">
+          <ElFormItem label="扣除积分">
             <ElInputNumber
               v-model="commandCost.costPoints"
               :min="0"
@@ -257,10 +259,10 @@
               controls-position="right"
             />
           </ElFormItem>
-          <ElFormItem label="增加积分" class="mb-0">
+          <ElFormItem label="增加积分">
             <ElSwitch v-model="commandCost.rewardEnabled" />
           </ElFormItem>
-          <ElFormItem label="奖励数量" class="mb-0">
+          <ElFormItem label="奖励数量">
             <ElInputNumber
               v-model="commandCost.rewardPoints"
               :min="0"
@@ -286,12 +288,12 @@
     fetchGetBotCommandList,
     fetchGetBotCommandCost,
     fetchGetBotCommandSystemRoleIds,
-    fetchGetBotTemplateList,
     fetchUpdateBotCommand,
     fetchUpdateBotCommandCost,
     fetchUpdateBotCommandSystemRoles
   } from '@/api/bot-management'
   import { fetchGetRoleList } from '@/api/system-manage'
+  import ArtRecordCard from '@/components/core/cards/art-record-card/index.vue'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import ArtTableViewSwitcher from '@/components/core/tables/art-table-view-switcher/index.vue'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -307,6 +309,7 @@
 
   type BotCommand = Api.BotManage.BotCommand
   type BotCommandTrigger = Api.BotManage.BotCommandTrigger
+  type CommandFlag = 'enabled' | 'mentionInvoker' | 'memberRecordRequired'
   const { hasAuth } = useAuth()
   const { viewMode, effectiveView, tableHeaderLayout } = useTableViewMode('card')
   const loading = ref(false)
@@ -318,7 +321,6 @@
   const dialogLoading = ref(false)
   const systemRoles = ref<Api.SystemManage.RoleListItem[]>([])
   const assignedSystemRoleIds = ref<number[]>([])
-  const templates = ref<Api.BotManage.BotTemplate[]>([])
   const commandCost = ref<Api.BotManage.BotCommandCost>({
     commandCode: '',
     costPoints: 0,
@@ -326,7 +328,13 @@
     rewardPoints: 0,
     rewardEnabled: false
   })
-  const savingCommandCode = ref<string>()
+  const pendingFlag = ref<{ code: string; field: CommandFlag }>()
+  const canUpdateCommand = computed(() => hasAuth('bot:command:update'))
+  const commandControlsDisabled = computed(
+    () => loading.value || saving.value || pendingFlag.value !== undefined
+  )
+  const isSavingFlag = (command: BotCommand, field: CommandFlag) =>
+    pendingFlag.value?.code === command.code && pendingFlag.value.field === field
   const route = useRoute()
   const routeValueContainsWarframe = (value: unknown): boolean => {
     const normalized = String(value ?? '')
@@ -349,28 +357,6 @@
 
     return routeValues.some(routeValueContainsWarframe) ? 'warframe' : 'system'
   })
-  const selectedTemplate = computed(() =>
-    templates.value.find((template) => template.id === editing.value?.templateId)
-  )
-  const templateValidationError = computed(() => {
-    const command = editing.value
-    if (!command) return ''
-    if (
-      command.templateId != null &&
-      !templates.value.some(
-        (template) =>
-          template.id === command.templateId &&
-          template.commandId === command.id &&
-          template.enabled
-      )
-    )
-      return '只能选用归属于当前命令且已启用的 HTML 模板'
-    return ''
-  })
-  const availableTemplates = computed(() =>
-    templates.value.filter((template) => template.commandId === editing.value?.id)
-  )
-
   const systemCommandCodes = new Set(['status', 'help', 'sign-in', 'bind'])
   const systemGameCodes = new Set(['system', 'admin', 'core'])
   const warframeGameCodes = new Set(['warframe', 'war-frame', 'wf'])
@@ -415,6 +401,7 @@
   const groupRoleText = (value?: string) => {
     if (value === 'OWNER') return '仅群主'
     if (value === 'ADMIN') return '群主或管理员'
+    if (value === 'MEMBER') return '群员及以上'
     return '不限制'
   }
 
@@ -429,6 +416,36 @@
 
   const triggerSummary = (triggers?: BotCommandTrigger[]) =>
     triggers?.map((trigger) => trigger.name).join('、') || '-'
+
+  const scrollCardValue = (event: WheelEvent) => {
+    const { deltaMode, deltaX, deltaY } = event
+    if (event.ctrlKey || event.shiftKey || Math.abs(deltaX) >= Math.abs(deltaY)) return
+
+    const field = event.currentTarget as HTMLElement
+    const maxScroll = field.scrollWidth - field.clientWidth
+    const { scrollLeft } = field
+    const atEdge = deltaY < 0 ? scrollLeft <= 0 : Math.ceil(scrollLeft) >= maxScroll
+    if (maxScroll <= 0 || atEdge) return
+
+    const unit =
+      deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? field.offsetHeight
+        : deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? field.clientWidth
+          : 1
+    event.preventDefault()
+    field.scrollLeft += deltaY * unit
+  }
+
+  const systemRoleSummary = (roles: BotCommand['systemRoles']) =>
+    roles.length
+      ? roles
+          .map((role) => {
+            if (!role.name) return `角色 #${role.id}（已删除）`
+            return role.enabled ? role.name : `${role.name}（已停用）`
+          })
+          .join('、')
+      : '不限制'
 
   const formatDateTime = (value?: string) => {
     if (!value) return '-'
@@ -466,32 +483,19 @@
       prop: 'enabled',
       label: '状态',
       width: 130,
-      formatter: (row) =>
-        h(ElSwitch, {
+      formatter: (row) => {
+        if (!canUpdateCommand.value) return row.enabled ? '启用' : '停用'
+        return h(ElSwitch, {
           modelValue: row.enabled,
+          ariaLabel: '启用命令',
           inlinePrompt: true,
           activeText: '开',
           inactiveText: '关',
-          loading: savingCommandCode.value === row.code,
-          'onUpdate:modelValue': (value) => {
-            row.enabled = Boolean(value)
-          },
-          onChange: () => save(row)
+          disabled: commandControlsDisabled.value,
+          loading: isSavingFlag(row, 'enabled'),
+          onChange: (value) => updateCommandFlag(row, 'enabled', value === true)
         })
-    },
-    {
-      prop: 'showInHelp',
-      label: '帮助',
-      width: 100,
-      formatter: (row) =>
-        h(ElSwitch, {
-          modelValue: row.showInHelp,
-          loading: savingCommandCode.value === row.code,
-          'onUpdate:modelValue': (value) => {
-            row.showInHelp = Boolean(value)
-          },
-          onChange: () => save(row)
-        })
+      }
     },
     {
       prop: 'triggers',
@@ -506,28 +510,17 @@
       width: 110
     },
     {
-      prop: 'permissionOverride',
-      label: '权限覆盖',
-      minWidth: 180,
+      prop: 'systemRoles',
+      label: '系统角色',
+      minWidth: 150,
       showOverflowTooltip: true,
-      formatter: (row) => row.permissionOverride || '-'
+      formatter: (row) => systemRoleSummary(row.systemRoles)
     },
     {
       prop: 'groupRoleRequired',
       label: '群组角色',
       width: 140,
-      formatter: (row) => {
-        if (row.groupRoleRequired === 'OWNER') return '仅群主'
-        if (row.groupRoleRequired === 'ADMIN') return '群主或管理员'
-        return '不限制'
-      }
-    },
-    {
-      prop: 'templateId',
-      label: '选用 HTML 模板',
-      minWidth: 170,
-      formatter: (row) =>
-        templates.value.find((template) => template.id === row.templateId)?.name || '-'
+      formatter: (row) => groupRoleText(row.groupRoleRequired)
     },
     {
       prop: 'createdAt',
@@ -547,7 +540,7 @@
       width: 90,
       fixed: 'right',
       formatter: (row) =>
-        hasAuth('bot:command:update')
+        canUpdateCommand.value
           ? h(ArtButtonTable, {
               type: 'edit',
               title: '编辑命令',
@@ -580,6 +573,7 @@
   }
 
   const edit = async (command: BotCommand) => {
+    if (commandControlsDisabled.value) return
     editing.value = {
       ...command,
       triggers: (command.triggers || []).map((trigger) => ({ ...trigger }))
@@ -587,21 +581,19 @@
     dialogVisible.value = true
     dialogLoading.value = true
     try {
-      const [rolesResult, assignedRoleIdsResult, templatesResult, costResult] =
-        await Promise.allSettled([
-          fetchGetRoleList({ current: 1, size: 100 }),
-          command.id ? fetchGetBotCommandSystemRoleIds(command.code) : Promise.resolve([]),
-          fetchGetBotTemplateList(),
-          command.id
-            ? fetchGetBotCommandCost(command.code)
-            : Promise.resolve({
-                commandCode: command.code,
-                costPoints: 0,
-                enabled: false,
-                rewardPoints: 0,
-                rewardEnabled: false
-              })
-        ])
+      const [rolesResult, assignedRoleIdsResult, costResult] = await Promise.allSettled([
+        fetchGetRoleList({ current: 1, size: 100 }),
+        command.id ? fetchGetBotCommandSystemRoleIds(command.code) : Promise.resolve([]),
+        command.id
+          ? fetchGetBotCommandCost(command.code)
+          : Promise.resolve({
+              commandCode: command.code,
+              costPoints: 0,
+              enabled: false,
+              rewardPoints: 0,
+              rewardEnabled: false
+            })
+      ])
 
       if (rolesResult.status === 'fulfilled') {
         systemRoles.value = rolesResult.value.records
@@ -612,11 +604,6 @@
         assignedSystemRoleIds.value = assignedRoleIdsResult.value
       } else {
         assignedSystemRoleIds.value = []
-      }
-      if (templatesResult.status === 'fulfilled') {
-        templates.value = normalizeTemplates(templatesResult.value)
-      } else {
-        templates.value = []
       }
       if (costResult.status === 'fulfilled') {
         commandCost.value = costResult.value
@@ -630,7 +617,7 @@
         }
       }
 
-      const failedCount = [rolesResult, assignedRoleIdsResult, templatesResult, costResult].filter(
+      const failedCount = [rolesResult, assignedRoleIdsResult, costResult].filter(
         (result) => result.status === 'rejected'
       ).length
       if (failedCount > 0) {
@@ -641,26 +628,11 @@
     }
   }
 
-  const normalizeTemplates = (items: Api.BotManage.BotTemplate[]): Api.BotManage.BotTemplate[] => {
-    const byId = new Map<number, Api.BotManage.BotTemplate>()
-    items.forEach((item) => {
-      const id = Number(item.id)
-      if (Number.isFinite(id)) {
-        byId.set(id, { ...item, id })
-      }
-    })
-
-    return [...byId.values()].sort((left, right) =>
-      left.templateCode.localeCompare(right.templateCode)
-    )
-  }
-
   const toSaveRequest = (command: BotCommand): Api.BotManage.BotCommandSaveRequest => ({
     name: command.name,
     gameCode: command.gameCode,
     description: command.description,
     enabled: command.enabled,
-    showInHelp: command.showInHelp,
     triggers: (command.triggers || [])
       .map((trigger) => ({
         name: trigger.name.trim(),
@@ -671,37 +643,35 @@
     mentionInvoker: command.mentionInvoker,
     permissionOverride: command.permissionOverride,
     groupRoleRequired: command.groupRoleRequired,
-    templateId: command.templateId ?? null
+    memberRecordRequired: command.memberRecordRequired
   })
 
   const save = async (command: BotCommand) => {
-    savingCommandCode.value = command.code
+    await fetchUpdateBotCommand(command.code, toSaveRequest(command))
+    ElMessage.success('命令配置已更新')
+    await loadCommands(true)
+  }
+
+  const updateCommandFlag = async (command: BotCommand, field: CommandFlag, value: boolean) => {
+    if (commandControlsDisabled.value || command[field] === value) return
+    pendingFlag.value = { code: command.code, field }
     try {
-      await fetchUpdateBotCommand(command.code, toSaveRequest(command))
-      ElMessage.success('命令配置已更新')
-      await loadCommands(true)
+      await save({ ...command, [field]: value })
     } finally {
-      savingCommandCode.value = undefined
+      pendingFlag.value = undefined
     }
+  }
+
+  const enableMemberRecordGate = (enabled: boolean) => {
+    if (enabled && editing.value) editing.value.memberRecordRequired = true
   }
 
   const saveEditing = async () => {
     if (!editing.value) return
-    if (templateValidationError.value) {
-      ElMessage.warning(templateValidationError.value)
-      return
-    }
     saving.value = true
     try {
-      await save(editing.value)
-      const persisted = commands.value.find((command) => command.code === editing.value?.code)
-      if (persisted) {
-        editing.value = {
-          ...editing.value,
-          id: persisted.id,
-          createdAt: persisted.createdAt,
-          updatedAt: persisted.updatedAt
-        }
+      if (!editing.value.id) {
+        await fetchUpdateBotCommand(editing.value.code, toSaveRequest(editing.value))
       }
       await saveSystemRoles()
       await fetchUpdateBotCommandCost(editing.value.code, {
@@ -710,6 +680,7 @@
         rewardPoints: Math.max(0, Number(commandCost.value.rewardPoints) || 0),
         rewardEnabled: commandCost.value.rewardEnabled
       })
+      await save(editing.value)
       dialogVisible.value = false
     } finally {
       saving.value = false
@@ -745,7 +716,7 @@
   .command-card-list {
     flex: 1;
     min-height: 0;
-    padding: 0 4px 16px;
+    padding: 8px 4px 16px;
     overflow-y: auto;
   }
 
@@ -768,23 +739,8 @@
     justify-content: center;
   }
 
-  .command-card,
-  .command-loading-card {
-    box-sizing: border-box;
-    min-width: 0;
+  .command-card {
     padding: 20px;
-    background: var(--default-box-color);
-    border: 1px solid var(--art-card-border, var(--default-border));
-    border-radius: calc(var(--custom-radius) + 2px);
-    transition:
-      transform 0.2s ease,
-      border-color 0.15s ease,
-      box-shadow 0.15s ease;
-  }
-
-  .command-card:hover {
-    box-shadow: 0 4px 12px rgb(0 0 0 / 6%);
-    transform: translateY(-2px);
   }
 
   .command-card__header {
@@ -829,12 +785,106 @@
     }
   }
 
+  .command-card__scroll-value {
+    overflow: auto hidden;
+    white-space: nowrap;
+    scrollbar-width: none;
+  }
+
   .command-card__footer {
     display: flex;
     justify-content: flex-end;
     padding-top: 14px;
     margin-top: 16px;
     border-top: 1px solid var(--art-card-border, var(--default-border));
+  }
+
+  :global(.command-dialog) {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 2 * min(6vh, 48px));
+    margin-top: min(6vh, 48px);
+  }
+
+  :global(.command-dialog .el-dialog__body) {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  :global(.command-dialog .el-dialog__header),
+  :global(.command-dialog .el-dialog__footer) {
+    flex: none;
+  }
+
+  .command-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 20px;
+
+    :deep(.el-form-item) {
+      min-width: 0;
+      margin-bottom: 0;
+    }
+
+    :deep(.el-form-item__label) {
+      // 覆盖全局固定标签高度，长标签换行时随文本撑开。
+      height: auto !important;
+      margin-bottom: 5px;
+      line-height: 1.4 !important;
+      white-space: normal;
+    }
+
+    :deep(.el-form-item__content) {
+      min-width: 0;
+    }
+
+    :deep(.el-divider) {
+      margin: 8px 0 2px;
+    }
+
+    :deep(.el-input-number) {
+      max-width: 100%;
+    }
+  }
+
+  .command-form__full {
+    grid-column: 1 / -1;
+  }
+
+  .command-form__switch {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+  }
+
+  .command-form__hint {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--art-gray-600);
+    overflow-wrap: anywhere;
+  }
+
+  .command-form__switch .command-form__hint {
+    margin-top: 0;
+  }
+
+  .command-form__points {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+
+  @media (width <= 600px) {
+    .command-form {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .command-form__points {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   .trigger-editor {
@@ -846,7 +896,7 @@
 
   .trigger-editor__row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 150px 32px;
+    grid-template-columns: minmax(0, 1fr) 150px max-content;
     gap: 8px;
     align-items: center;
     min-width: 0;
@@ -863,7 +913,7 @@
     }
 
     .trigger-editor__row {
-      grid-template-columns: minmax(0, 1fr) 32px;
+      grid-template-columns: minmax(0, 1fr) max-content;
 
       :deep(.el-select) {
         grid-row: 2;

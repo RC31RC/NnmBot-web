@@ -64,6 +64,8 @@ export const useUserStore = defineStore(
     const searchHistory = ref<AppRouteRecord[]>([])
     // 访问令牌
     const accessToken = ref('')
+    // 开始主动续期的本地时刻。无期限令牌不用主动续期。
+    const tokenRenewAt = ref<number | null>(0)
 
     // 计算属性：获取用户信息
     const getUserInfo = computed(() => info.value)
@@ -123,10 +125,14 @@ export const useUserStore = defineStore(
 
     /**
      * 设置令牌
-     * @param newAccessToken 访问令牌
+     * @param token 服务端返回的访问令牌
+     * @param expiresInSeconds 令牌的剩余有效期，缺少时在下次请求同步
      */
-    const setToken = (newAccessToken: string) => {
-      accessToken.value = newAccessToken
+    const setToken = (token: string, expiresInSeconds?: number) => {
+      const remainingMs = (expiresInSeconds ?? 0) * 1000
+      const leadTime = Math.min(5 * 60_000, remainingMs / 5)
+      tokenRenewAt.value = expiresInSeconds === -1 ? null : Date.now() + remainingMs - leadTime
+      accessToken.value = token
     }
 
     /**
@@ -151,6 +157,7 @@ export const useUserStore = defineStore(
       lockPassword.value = ''
       // 清空访问令牌
       accessToken.value = ''
+      tokenRenewAt.value = 0
       // 注意：不清空工作台标签页，等下次登录时根据用户判断
       // 移除iframe路由缓存
       sessionStorage.removeItem('iframeRoutes')
@@ -203,6 +210,7 @@ export const useUserStore = defineStore(
       info,
       searchHistory,
       accessToken,
+      tokenRenewAt,
       getUserInfo,
       getSettingState,
       getWorktabState,

@@ -1,4 +1,5 @@
 import request, { ADMIN_API_PREFIX } from '@/utils/http'
+import { useUserStore } from '@/store/modules/user'
 
 /**
  * 登录
@@ -8,10 +9,27 @@ import request, { ADMIN_API_PREFIX } from '@/utils/http'
 export function fetchLogin(params: Api.Auth.LoginParams) {
   return request.post<Api.Auth.LoginResponse>({
     url: `${ADMIN_API_PREFIX}/auth/login`,
-    data: params
-    // showSuccessMessage: true // 显示成功消息
-    // showErrorMessage: false // 不显示错误消息
+    data: params,
+    skipAuthRefresh: true
   })
+}
+
+/** 用户主动退出时撤销当前会话，并立即清空浏览器状态。 */
+export function signOut() {
+  const user = useUserStore()
+  const token = user.accessToken
+  if (token) {
+    void request
+      .post<void>({
+        url: `${ADMIN_API_PREFIX}/auth/logout`,
+        headers: { Authorization: `Bearer ${token}` },
+        skipAuthRefresh: true,
+        showErrorMessage: false,
+        timeout: 5000
+      })
+      .catch(() => undefined)
+  }
+  user.logOut()
 }
 
 /**

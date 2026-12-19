@@ -1,5 +1,4 @@
-import { useUserStore } from '@/store/modules/user'
-import { API_BASE_PATH, refreshAccessToken } from './index'
+import { API_BASE_PATH, getRequestSession, renewAfterUnauthorized } from './index'
 
 export interface SseEvent<T> {
   event: string
@@ -23,12 +22,18 @@ export function sseUrl(path: string) {
  */
 export async function consumeSseStream<T>(
   url: string,
-  { signal, onEvent }: ConsumeSseOptions<T>,
-  allowRefresh = true
+  { signal, onEvent }: ConsumeSseOptions<T>
 ): Promise<void> {
-  const response = await openSse(url, signal)
-  if (response.status === 401 && allowRefresh && (await refreshAccessToken())) {
-    return consumeSseStream(url, { signal, onEvent }, false)
+  signal?.throwIfAborted()
+  const session = await getRequestSession()
+  signal?.throwIfAborted()
+  let response = await openSse(url, session.token, signal)
+  if (response.status === 401) {
+    await response.body?.cancel()
+    signal?.throwIfAborted()
+    await renewAfterUnauthorized(session)
+    signal?.throwIfAborted()
+    response = await openSse(url, session.token, signal)
   }
   if (!response.ok || !response.body) {
     throw new Error(`SSE 连接失败（${response.status}）`)
@@ -55,13 +60,12 @@ export async function consumeSseStream<T>(
   }
 }
 
-async function openSse(url: string, signal?: AbortSignal) {
-  const { accessToken } = useUserStore()
+function openSse(url: string, token: string, signal?: AbortSignal) {
   return fetch(url, {
     method: 'GET',
     headers: {
       Accept: 'text/event-stream',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
     },
     cache: 'no-store',
     signal

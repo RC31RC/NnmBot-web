@@ -78,13 +78,6 @@
         { type: 'index', width: 60, label: '序号' },
         { prop: 'id', label: '用户 ID', width: 100 },
         {
-          prop: 'avatar',
-          label: '头像',
-          minWidth: 180,
-          showOverflowTooltip: true,
-          formatter: (row) => row.avatar || '-'
-        },
-        {
           prop: 'userName',
           label: '用户',
           minWidth: 150,
@@ -110,6 +103,12 @@
             )
         },
         { prop: 'userGender', label: '性别', width: 90 },
+        {
+          prop: 'qqNumber',
+          label: 'QQ 号',
+          minWidth: 135,
+          formatter: (row) => row.qqNumber || '—'
+        },
         { prop: 'userPhone', label: '手机号', minWidth: 130 },
         { prop: 'userEmail', label: '邮箱', minWidth: 180, showOverflowTooltip: true },
         {

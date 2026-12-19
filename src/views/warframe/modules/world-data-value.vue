@@ -1,20 +1,22 @@
 <template>
   <ElDescriptions v-if="isObject(value)" :column="1" border size="small">
     <ElDescriptionsItem v-if="expiry && !hasRemaining" label="剩余时间">
-      <WorldCountdown :expiry="expiry" :now-ms="nowMs" />
+      <WorldCountdown :expiry="expiry" />
     </ElDescriptionsItem>
     <ElDescriptionsItem
       v-for="(entry, key) in visibleEntries"
       :key="key"
       :label="labelForWorldData(String(key))"
     >
-      <span v-if="String(key) === itemLabel && itemImage" class="world-value-product">
+      <WorldPrices v-if="key === 'prices' && Array.isArray(entry)" :value="entry" />
+      <span v-else-if="String(key) === itemLabel && itemImage" class="world-value-product">
         <WorldItemImage :src="itemImage" :layers="value.imageLayers" class="world-value-image" />
         <span>{{ displayValue(entry) }}</span>
       </span>
       <span v-else-if="currencyImage(value, String(key))" class="world-value-product">
         <WorldItemImage
           :src="currencyImage(value, String(key))"
+          backdrop
           :class="{ 'world-item-image--currency': key === 'ayaPrice' || key === 'regalAyaPrice' }"
         />
         <span>{{ displayValue(entry) }}</span>
@@ -28,14 +30,13 @@
       <WorldCountdown
         v-else-if="['remaining', 'timeLeft'].includes(String(key)) && expiry"
         :expiry="expiry"
-        :now-ms="nowMs"
       />
-      <WorldDataValue v-else :value="entry" :now-ms="nowMs" />
+      <WorldDataValue v-else :value="entry" />
     </ElDescriptionsItem>
   </ElDescriptions>
   <ol v-else-if="Array.isArray(value) && value.length" class="world-value-list">
     <li v-for="(entry, index) in value" :key="index">
-      <WorldDataValue :value="entry" :now-ms="nowMs" />
+      <WorldDataValue :value="entry" />
     </li>
   </ol>
   <span v-else class="world-value-text">{{ displayValue(value) }}</span>
@@ -45,16 +46,20 @@
   import { computed } from 'vue'
   import WorldCountdown from './world-countdown.vue'
   import WorldItemImage from './world-item-image.vue'
+  import WorldPrices from './world-prices.vue'
   import { worldExpiry } from './use-world-clock'
-  import { formatWorldData, isWorldDisplayIdentifier, labelForWorldData } from './world-data-fields'
+  import {
+    formatWorldData,
+    isWorldDisplayIdentifier,
+    isWorldPriceAmountField,
+    labelForWorldData
+  } from './world-data-fields'
   const props = withDefaults(
     defineProps<{
       value: unknown
-      nowMs?: number
       hiddenKeys?: string[]
     }>(),
     {
-      nowMs: () => Date.now(),
       hiddenKeys: () => []
     }
   )
@@ -74,6 +79,7 @@
             ([key]) =>
               !props.hiddenKeys.includes(key) &&
               !isWorldDisplayIdentifier(key) &&
+              !isWorldPriceAmountField(key, (props.value as Record<string, unknown>).prices) &&
               !(itemImage.value && ['imageUrl', 'iconUrl'].includes(key))
           )
         )

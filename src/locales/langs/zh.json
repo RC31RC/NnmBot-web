@@ -435,6 +435,8 @@
       "searchSelectPlaceholder": "请选择"
     },
     "selection": "选择",
+    "density": "表格密度",
+    "columnSettings": "列设置",
     "sizeOptions": {
       "small": "紧凑",
       "default": "默认",

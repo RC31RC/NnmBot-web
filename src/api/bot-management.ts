@@ -1,5 +1,4 @@
 import request, { ADMIN_API_PREFIX } from '@/utils/http'
-import type { AdminTaskSubmission } from './admin-task'
 import { consumeSseStream, sseUrl } from '@/utils/http/sse'
 
 export interface BotInstanceStatusEvent {
@@ -148,10 +147,56 @@ export function fetchDeleteBotRobotRole(id: number) {
   return request.post<void>({ url: `${ADMIN_API_PREFIX}/bot-robot-roles/${id}/delete` })
 }
 
-export function fetchGetBotTemplateList() {
-  return request.post<Api.BotManage.BotTemplate[]>({
+export function fetchGetBotTemplateThemes() {
+  return request.post<Api.BotManage.BotTemplateTheme[]>({
+    url: `${ADMIN_API_PREFIX}/bot-templates/themes/query`
+  })
+}
+
+export function fetchCreateBotTemplateTheme(data: Api.BotManage.BotTemplateThemeSaveRequest) {
+  return request.post<number>({ url: `${ADMIN_API_PREFIX}/bot-templates/themes`, data })
+}
+
+export function fetchUpdateBotTemplateTheme(
+  id: number,
+  data: Api.BotManage.BotTemplateThemeSaveRequest
+) {
+  return request.post<void>({ url: `${ADMIN_API_PREFIX}/bot-templates/themes/${id}/update`, data })
+}
+
+export function fetchDeleteBotTemplateTheme(id: number, replacementThemeId: number) {
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/bot-templates/themes/${id}/delete`,
+    data: { replacementThemeId }
+  })
+}
+
+export function fetchGetBotTemplateLibrary() {
+  return request.post<Api.BotManage.BotTemplateThemeTemplates[]>({
     url: `${ADMIN_API_PREFIX}/bot-templates/query`,
     data: {}
+  })
+}
+
+export function fetchUploadBotTemplateAsset(themeId: number, file: File) {
+  const data = new FormData()
+  data.append('file', file)
+  return request.post<Api.BotManage.BotTemplateAsset>({
+    url: `${ADMIN_API_PREFIX}/bot-templates/themes/${themeId}/assets`,
+    data,
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
+export function fetchGetBotTemplateAssets(themeId: number) {
+  return request.post<Api.BotManage.BotTemplateAsset[]>({
+    url: `${ADMIN_API_PREFIX}/bot-templates/themes/${themeId}/assets/query`
+  })
+}
+
+export function fetchDeleteBotTemplateAsset(themeId: number, assetId: string) {
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/bot-templates/themes/${themeId}/assets/${encodeURIComponent(assetId)}/delete`
   })
 }
 
@@ -163,27 +208,16 @@ export function fetchUpdateBotTemplate(id: number, data: Api.BotManage.BotTempla
   return request.post<void>({ url: `${ADMIN_API_PREFIX}/bot-templates/${id}/update`, data })
 }
 
-export function fetchDeleteBotTemplate(id: number) {
-  return request.post<void>({ url: `${ADMIN_API_PREFIX}/bot-templates/${id}/delete` })
+export function fetchDeleteBotTemplate(id: number, replacementTemplateId?: number) {
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/bot-templates/${id}/delete`,
+    data: { replacementTemplateId }
+  })
 }
 
 export function fetchGetBotGroupList() {
   return request.post<Api.BotManage.BotGroup[]>({
     url: `${ADMIN_API_PREFIX}/bot-groups/query`,
-    data: {}
-  })
-}
-
-export function fetchDiscoverBotGroups() {
-  return request.post<AdminTaskSubmission>({
-    url: `${ADMIN_API_PREFIX}/bot-groups/discovery`,
-    data: {}
-  })
-}
-
-export function fetchRefreshBotGroupMembers(id: number) {
-  return request.post<AdminTaskSubmission>({
-    url: `${ADMIN_API_PREFIX}/bot-groups/${id}/members/refresh`,
     data: {}
   })
 }
@@ -292,6 +326,12 @@ export function fetchUpdateBotGroupMember(
   return request.post<void>({
     url: `${ADMIN_API_PREFIX}/bot-groups/${groupId}/members/${memberId}/update`,
     data
+  })
+}
+
+export function fetchDeleteBotGroupMember(groupId: number, memberId: number) {
+  return request.post<void>({
+    url: `${ADMIN_API_PREFIX}/bot-groups/${groupId}/members/${memberId}/delete`
   })
 }
 

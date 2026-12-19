@@ -435,6 +435,8 @@
       "searchSelectPlaceholder": "Please select"
     },
     "selection": "Select",
+    "density": "Table density",
+    "columnSettings": "Column settings",
     "sizeOptions": {
       "small": "Compact",
       "default": "Default",
