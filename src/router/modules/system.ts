@@ -104,18 +104,6 @@ export const systemRoutes: AppRouteRecord = {
       }
     },
     {
-      path: 'performance',
-      name: 'SystemPerformance',
-      component: '/system/performance',
-      meta: {
-        title: '性能监控',
-        icon: 'ri:pulse-line',
-        keepAlive: true,
-        roles: ['R_SUPER'],
-        authList: [{ title: '查看性能监控', authMark: 'system:performance:view' }]
-      }
-    },
-    {
       path: 'notifications',
       name: 'AdminNoticePublisher',
       component: '/system/notifications',

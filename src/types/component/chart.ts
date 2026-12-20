@@ -170,6 +170,10 @@ export interface LineChartProps extends BaseChartProps, AxisDisplayProps, Intera
   symbolSize?: number
   /** 多数据动画延迟间隔（毫秒） */
   animationDelay?: number
+  /** 实时采样时直接更新折线，不从零重播。 */
+  live?: boolean
+  /** 固定百分比等已知量程的纵轴上限。 */
+  yAxisMax?: number
 }
 
 // 雷达图数据项接口
@@ -285,6 +289,8 @@ export interface BidirectionalBarChartProps
     InteractionProps {
   /** 正向数据（向上显示） */
   positiveData: number[]
+  /** 双向展示独立计数时，数轴和提示均显示绝对值。 */
+  absoluteValues?: boolean
   /** 负向数据（向下显示） */
   negativeData: number[]
   /** X轴标签数据 */

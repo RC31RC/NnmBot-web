@@ -1,6 +1,14 @@
 import request, { ADMIN_API_PREFIX } from '@/utils/http'
 
+export type NoticeChannel = 'NOTICE' | 'MESSAGE' | 'TODO'
+
+export interface AdminNoticeInbox {
+  records: AdminNotice[]
+  totals: Record<NoticeChannel, number>
+}
+
 export interface AdminNotice {
+  channel: NoticeChannel
   id: string
   title: string
   content: string
@@ -14,13 +22,13 @@ export interface AdminNotice {
 }
 
 export function fetchAdminNotices() {
-  return request.post<AdminNotice[]>({ url: `${ADMIN_API_PREFIX}/notices/list`, data: {} })
+  return request.post<AdminNoticeInbox>({ url: `${ADMIN_API_PREFIX}/notices/list`, data: {} })
 }
 
-export function fetchAdminNoticeHistory(current = 1, size = 20) {
+export function fetchAdminNoticeHistory(channel: NoticeChannel, current = 1, size = 20) {
   return request.post<{ records: AdminNotice[]; current: number; size: number; total: number }>({
     url: `${ADMIN_API_PREFIX}/notices/history`,
-    data: { current, size }
+    data: { channel, current, size }
   })
 }
 
@@ -38,6 +46,6 @@ export function dismissAdminNotice(id: string) {
   })
 }
 
-export function dismissAllAdminNotices() {
-  return request.post<void>({ url: `${ADMIN_API_PREFIX}/notices/dismiss-all`, data: {} })
+export function dismissAllAdminNotices(channel: NoticeChannel) {
+  return request.post<void>({ url: `${ADMIN_API_PREFIX}/notices/dismiss-all`, data: { channel } })
 }

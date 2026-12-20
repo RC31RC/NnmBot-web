@@ -51,7 +51,8 @@
 <script setup lang="ts">
   import { onMounted, reactive, ref } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { fetchAdminNotices, publishAdminNotice, type AdminNotice } from '@/api/admin-notice'
+  import { mittBus } from '@/utils/sys'
+  import { fetchAdminNoticeHistory, publishAdminNotice, type AdminNotice } from '@/api/admin-notice'
 
   const form = reactive({
     title: '',
@@ -64,7 +65,7 @@
   const reload = async () => {
     loading.value = true
     try {
-      notices.value = await fetchAdminNotices()
+      notices.value = (await fetchAdminNoticeHistory('NOTICE', 1, 100)).records
     } catch (error) {
       ElMessage.error(error instanceof Error ? error.message : '读取通知失败')
     } finally {
@@ -84,6 +85,7 @@
     publishing.value = true
     try {
       await publishAdminNotice(form.title.trim(), form.content.trim(), form.expiresAt.toISOString())
+      mittBus.emit('adminNoticePublished')
       ElMessage.success('通知已发布')
       form.title = ''
       form.content = ''

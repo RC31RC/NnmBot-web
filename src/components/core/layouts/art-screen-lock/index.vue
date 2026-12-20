@@ -21,11 +21,14 @@
     <div v-if="!isLock">
       <ElDialog v-model="visible" :width="370" :show-close="false" @open="handleDialogOpen">
         <div class="flex-c flex-col">
-          <img
-            class="w-16 h-16 rounded-full"
-            :src="userInfo.avatar || fallbackAvatar"
+          <ElAvatar
+            :size="64"
+            :key="userInfo.avatar"
+            class="w-16 h-16 object-cover rounded-full"
+            :src="userInfo.avatar || undefined"
             alt="用户头像"
-          />
+            >{{ userInfo.userName?.trim().slice(0, 1) }}</ElAvatar
+          >
           <div class="mt-7.5 mb-3.5 text-base font-medium">{{ userInfo.userName }}</div>
           <ElForm
             ref="formRef"
@@ -63,11 +66,14 @@
     <!-- 解锁界面 -->
     <div v-else class="unlock-content">
       <div class="flex-c flex-col w-80">
-        <img
-          class="w-16 h-16 mt-5 rounded-full"
-          :src="userInfo.avatar || fallbackAvatar"
+        <ElAvatar
+          :size="64"
+          :key="userInfo.avatar"
+          class="w-16 h-16 mt-5 object-cover rounded-full"
+          :src="userInfo.avatar || undefined"
           alt="用户头像"
-        />
+          >{{ userInfo.userName?.trim().slice(0, 1) }}</ElAvatar
+        >
         <div class="mt-3 mb-3.5 text-base font-medium">
           {{ userInfo.userName }}
         </div>
@@ -122,7 +128,6 @@
   import { signOut } from '@/api/auth'
   import { useUserStore } from '@/store/modules/user'
   import { mittBus } from '@/utils/sys'
-  import fallbackAvatar from '@imgs/user/avatar.webp'
 
   // 国际化
   const { t } = useI18n()

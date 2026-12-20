@@ -72,7 +72,7 @@
       const multiData = props.data as LineDataItem[]
       return multiData.reduce((max, item) => {
         if (item.data?.length) {
-          const itemMax = Math.max(...item.data)
+          const itemMax = Math.max(...item.data.filter(Number.isFinite))
           return Math.max(max, itemMax)
         }
         return max
@@ -187,7 +187,7 @@
   // 生成图表配置
   const generateChartOptions = (isInitial = false): EChartsOption => {
     const options: EChartsOption = {
-      animation: true,
+      animation: !props.live,
       animationDuration: isInitial ? 0 : 1300,
       animationDurationUpdate: isInitial ? 0 : 1300,
       grid: getGridWithLegend(props.showLegend && isMultipleData.value, props.legendPosition, {
@@ -207,7 +207,7 @@
       yAxis: {
         type: 'value',
         min: 0,
-        max: maxValue.value,
+        max: props.yAxisMax ?? maxValue.value,
         axisLabel: getAxisLabelStyle(props.showAxisLabel),
         axisLine: getAxisLineStyle(props.showAxisLine),
         splitLine: getSplitLineStyle(props.showSplitLine)
@@ -304,6 +304,9 @@
 
   // 空数据检查函数
   const checkIsEmpty = () => {
+    if (props.live && isMultipleData.value) {
+      return !(props.data as LineDataItem[]).some((item) => item.data.some(Number.isFinite))
+    }
     // 检查单数据情况
     if (Array.isArray(props.data) && typeof props.data[0] === 'number') {
       const singleData = props.data as number[]
@@ -340,16 +343,21 @@
     watchSources: [() => props.data, () => props.xAxisData, () => props.colors],
     onVisible: () => {
       // 当图表变为可见时，检查是否为空数据
-      if (!isEmpty.value) {
+      if (props.live && !isEmpty.value) {
+        updateChartOptions(generateChartOptions(false))
+      } else if (!isEmpty.value) {
         initChartWithAnimation()
       }
     },
-    generateOptions: () => generateChartOptions(false)
+    generateOptions: () => {
+      if (props.live) animatedData.value = copyRealData()
+      return generateChartOptions(false)
+    }
   })
 
   // 图表渲染函数（优化：防止动画期间重复触发）
   const renderChart = () => {
-    if (!isAnimating.value && !isEmpty.value) {
+    if (!props.live && !isAnimating.value && !isEmpty.value) {
       initChartWithAnimation()
     }
   }

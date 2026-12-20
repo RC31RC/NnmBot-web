@@ -21,6 +21,7 @@ import axios, {
   InternalAxiosRequestConfig
 } from 'axios'
 import { useUserStore } from '@/store/modules/user'
+import { StorageConfig } from '@/utils/storage/storage-config'
 import { ApiStatus } from './status'
 import { HttpError, handleError, showError, showSuccess, type ErrorResponse } from './error'
 import { $t } from '@/locales'
@@ -34,7 +35,8 @@ const AUTH_RETRY_DELAY = 30_000
 
 export interface RequestSession {
   token: string
-  renewAt: number | null
+  sessionId: string
+  renewAt: number
 }
 
 let renewal: { token: string; promise: Promise<void> } | undefined
@@ -78,7 +80,7 @@ const axiosInstance = axios.create({
 axiosInstance.interceptors.request.use(
   async (request: InternalAxiosRequestConfig & ExtendedAxiosRequestConfig) => {
     if (!request.skipAuthRefresh && request.url?.startsWith(`${ADMIN_API_PREFIX}/`)) {
-      request.authSession = await getRequestSession(request.authSession?.token)
+      request.authSession = await getRequestSession(request.authSession?.sessionId)
       if (request.authSession.token) {
         request.headers.set('Authorization', `Bearer ${request.authSession.token}`)
       }
@@ -131,38 +133,62 @@ function createHttpError(message: string, code: number) {
 }
 
 const readSession = (): RequestSession => {
-  const { accessToken, tokenRenewAt } = useUserStore()
-  return { token: accessToken, renewAt: tokenRenewAt }
+  const { accessToken, sessionId, tokenRenewAt } = useUserStore()
+  return { token: accessToken, sessionId, renewAt: tokenRenewAt }
 }
 
 const unauthorized = () => createHttpError($t('httpMsg.unauthorized'), ApiStatus.unauthorized)
 
-function renewSession(token: string): Promise<void> {
+/** 同源标签页串行修改刷新 Cookie，避免旧响应覆盖刚登录的账号。 */
+export function withSessionLock<T>(task: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request('nnm-admin-auth', task) : task()
+}
+
+function renewSession(previous: RequestSession): Promise<void> {
+  const { token, sessionId } = previous
   if (renewal?.token === token) return renewal.promise
 
-  const promise = axiosInstance
-    .post<BaseResponse<Api.Auth.LoginResponse>>(`${ADMIN_API_PREFIX}/auth/refresh`, { token }, {
-      skipAuthRefresh: true,
-      timeout: 5000
-    } as ExtendedAxiosRequestConfig)
-    .then(({ data }) => {
-      const session = data.data
-      if (
-        session?.token !== token ||
-        !Number.isInteger(session.expiresInSeconds) ||
-        session.expiresInSeconds < -1
-      ) {
-        throw createHttpError('续期响应缺少有效的令牌信息', ApiStatus.internalServerError)
-      }
-      const user = useUserStore()
-      if (user.accessToken === token) {
-        user.setToken(session.token, session.expiresInSeconds)
-        renewalFailure = undefined
-      }
-    })
+  const promise = withSessionLock(async () => {
+    const user = useUserStore()
+    if (user.sessionId !== sessionId) throw unauthorized()
+    if (user.accessToken !== token) return
+    // 在等待锁期间另一个标签页可能已换票。仅接收同一登录周期的数据。
+    const stored = JSON.parse(
+      localStorage.getItem(StorageConfig.generateStorageKey('user')) || '{}'
+    )
+    if (stored.sessionId === sessionId && stored.accessToken && stored.accessToken !== token) {
+      user.$hydrate()
+      return
+    }
+    if (!sessionId) throw unauthorized()
+    const { data } = await axiosInstance.post<BaseResponse<Api.Auth.LoginResponse>>(
+      `${ADMIN_API_PREFIX}/auth/refresh`,
+      {},
+      {
+        skipAuthRefresh: true,
+        headers: { 'X-Nnm-Session': sessionId },
+        withCredentials: true,
+        timeout: 5000
+      } as ExtendedAxiosRequestConfig
+    )
+    const session = data.data
+    if (
+      !session?.token ||
+      session.sessionId !== sessionId ||
+      !Number.isInteger(session.expiresInSeconds) ||
+      session.expiresInSeconds <= 0
+    ) {
+      throw createHttpError('续期响应缺少有效的令牌信息', ApiStatus.internalServerError)
+    }
+    if (user.sessionId === sessionId && user.accessToken === token) {
+      user.setToken(session)
+      user.$persist()
+      renewalFailure = undefined
+    }
+  })
     .catch((error: unknown) => {
       const user = useUserStore()
-      if (user.accessToken === token) {
+      if (user.sessionId === sessionId && user.accessToken === token) {
         if (error instanceof HttpError && error.code === ApiStatus.unauthorized) {
           showError(error)
           user.logOut()
@@ -181,43 +207,42 @@ function renewSession(token: string): Promise<void> {
 }
 
 /** 普通请求和 SSE 共用活动续期，临时不可用时仍尝试现有令牌。 */
-export async function getRequestSession(expectedToken?: string): Promise<RequestSession> {
+export async function getRequestSession(expectedId?: string): Promise<RequestSession> {
   const current = readSession()
-  if (expectedToken !== undefined && current.token !== expectedToken) throw unauthorized()
-
+  if (expectedId !== undefined && current.sessionId !== expectedId) throw unauthorized()
   const { token, renewAt } = current
   const now = Date.now()
   if (
     token &&
-    renewAt !== null &&
     renewAt <= now &&
     (renewalFailure?.token !== token || renewalFailure.retryAt <= now)
   ) {
     try {
-      await renewSession(token)
+      await renewSession(current)
     } catch (error) {
       if (error instanceof HttpError && error.code === ApiStatus.unauthorized) throw error
     }
-
-    const latest = readSession()
-    if (latest.token !== token) throw unauthorized()
-    return latest
+    return sameSession(current)
   }
   return current
 }
 
-/** 已发出的请求只能用发出时的会话重试，避免切换账号后重放操作。 */
-export async function renewAfterUnauthorized(previous: RequestSession): Promise<void> {
-  const current = readSession()
-  if (!previous.token || current.token !== previous.token) throw unauthorized()
-  if (current.renewAt === previous.renewAt) await renewSession(previous.token)
-  if (readSession().token !== previous.token) throw unauthorized()
+/** 换票可以改变访问令牌，但不得把原请求重放到另一个登录会话。 */
+function sameSession(previous: RequestSession): RequestSession {
+  const latest = readSession()
+  if (!latest.token || latest.sessionId !== previous.sessionId) throw unauthorized()
+  return latest
+}
+
+export async function renewAfterUnauthorized(previous: RequestSession): Promise<RequestSession> {
+  const current = sameSession(previous)
+  if (current.token === previous.token) await renewSession(previous)
+  return sameSession(previous)
 }
 
 async function retryAfterRefresh(config: ExtendedAxiosRequestConfig | undefined, error: HttpError) {
   if (!config?.authSession?.token || config.skipAuthRefresh || config.authRetried) throw error
   await renewAfterUnauthorized(config.authSession)
-
   return axiosInstance.request({
     ...config,
     authRetried: true

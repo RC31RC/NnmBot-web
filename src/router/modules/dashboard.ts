@@ -7,38 +7,20 @@ export const dashboardRoutes: AppRouteRecord = {
   meta: {
     title: 'menus.dashboard.title',
     icon: 'ri:pie-chart-line',
-    roles: ['R_SUPER', 'R_ADMIN']
+    roles: ['R_SUPER']
   },
   children: [
     {
-      path: 'console',
-      name: 'Console',
-      component: '/dashboard/console',
+      path: 'performance',
+      name: 'SystemPerformance',
+      component: '/dashboard/performance',
       meta: {
-        title: 'menus.dashboard.console',
-        icon: 'ri:home-smile-2-line',
-        keepAlive: false,
-        fixedTab: true
-      }
-    },
-    {
-      path: 'analysis',
-      name: 'Analysis',
-      component: '/dashboard/analysis',
-      meta: {
-        title: 'menus.dashboard.analysis',
-        icon: 'ri:align-item-bottom-line',
-        keepAlive: false
-      }
-    },
-    {
-      path: 'ecommerce',
-      name: 'Ecommerce',
-      component: '/dashboard/ecommerce',
-      meta: {
-        title: 'menus.dashboard.ecommerce',
-        icon: 'ri:bar-chart-box-line',
-        keepAlive: false
+        title: '性能监控',
+        icon: 'ri:pulse-line',
+        keepAlive: true,
+        fixedTab: true,
+        roles: ['R_SUPER'],
+        authList: [{ title: '查看性能监控', authMark: 'system:performance:view' }]
       }
     }
   ]

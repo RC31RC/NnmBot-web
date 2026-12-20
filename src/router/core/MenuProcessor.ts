@@ -18,7 +18,6 @@ import { userCenterRoute } from '../modules/system'
 
 /** 管理端暂时关闭入口的 Art Design Pro 示例分组。 */
 const hiddenMenuPaths = [
-  '/template',
   '/widgets',
   '/examples',
   '/article',
@@ -29,6 +28,8 @@ const hiddenMenuPaths = [
 ]
 
 const isHiddenMenuPath = (path: string): boolean =>
+  (path.startsWith('/template/') &&
+    !['/template/console', '/template/analysis', '/template/ecommerce'].includes(path)) ||
   hiddenMenuPaths.some((groupPath) => path === groupPath || path.startsWith(`${groupPath}/`))
 
 export class MenuProcessor {
@@ -176,6 +177,7 @@ export class MenuProcessor {
         ? this.normalizeMenuPaths(item.children, fullPath)
         : item.children
 
+      if (!children?.length && (fullPath === '/dashboard' || fullPath === '/template')) return []
       const redirect = item.redirect || this.resolveDefaultRedirect(children)
 
       return [{ ...item, path: fullPath, redirect, children }]

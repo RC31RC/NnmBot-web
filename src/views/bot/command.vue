@@ -194,6 +194,18 @@
             </ElButton>
           </div>
         </ElFormItem>
+        <ElFormItem
+          v-if="editing.supportsLeadingArguments"
+          label="允许前置参数"
+          class="command-form__full"
+        >
+          <div class="command-form__switch">
+            <ElSwitch v-model="editing.leadingArgumentsEnabled" aria-label="允许前置参数" />
+            <span class="command-form__hint">
+              开启后可在命令名和触发词前填写有效参数，两侧都遵循参数边界。保存后自动生效。
+            </span>
+          </div>
+        </ElFormItem>
         <ElFormItem label="回复时提及" class="command-form__full">
           <div class="command-form__switch">
             <ElSwitch v-model="editing.mentionInvoker" aria-label="回复时提及" />
@@ -641,6 +653,7 @@
       .filter((trigger) => trigger.name.length > 0),
     cooldownSeconds: command.cooldownSeconds || 0,
     mentionInvoker: command.mentionInvoker,
+    leadingArgumentsEnabled: command.supportsLeadingArguments && command.leadingArgumentsEnabled,
     permissionOverride: command.permissionOverride,
     groupRoleRequired: command.groupRoleRequired,
     memberRecordRequired: command.memberRecordRequired
@@ -666,13 +679,34 @@
     if (enabled && editing.value) editing.value.memberRecordRequired = true
   }
 
+  // 同名触发词可单独指定命令自身的参数边界。跨实例的最终校验由后端在事务内执行。
+  const validateTriggers = (command: BotCommand) => {
+    const normalize = (text: string) => text.trim().toLowerCase()
+    const aliases = command.triggers.map((trigger) => normalize(trigger.name)).filter(Boolean)
+    if (new Set(aliases).size !== aliases.length) {
+      ElMessage.warning('触发词重复，请检查大小写和首尾空格')
+      return false
+    }
+    const requested = new Set([normalize(command.name), ...aliases])
+    for (const other of commands.value) {
+      if (other.code === command.code) continue
+      const conflict = [other.name, ...other.triggers.map((trigger) => trigger.name)].find((name) =>
+        requested.has(normalize(name))
+      )
+      if (conflict) {
+        ElMessage.warning(`「${conflict}」已被命令「${other.name}」占用`)
+        return false
+      }
+    }
+    return true
+  }
+
   const saveEditing = async () => {
-    if (!editing.value) return
+    if (!editing.value || !validateTriggers(editing.value)) return
     saving.value = true
     try {
-      if (!editing.value.id) {
-        await fetchUpdateBotCommand(editing.value.code, toSaveRequest(editing.value))
-      }
+      // 主配置通过冲突校验后才保存角色与积分，避免触发词被拒绝时改动其他配置。
+      await fetchUpdateBotCommand(editing.value.code, toSaveRequest(editing.value))
       await saveSystemRoles()
       await fetchUpdateBotCommandCost(editing.value.code, {
         costPoints: Math.max(0, Number(commandCost.value.costPoints) || 0),
@@ -680,7 +714,8 @@
         rewardPoints: Math.max(0, Number(commandCost.value.rewardPoints) || 0),
         rewardEnabled: commandCost.value.rewardEnabled
       })
-      await save(editing.value)
+      ElMessage.success('命令配置已更新')
+      await loadCommands(true)
       dialogVisible.value = false
     } finally {
       saving.value = false

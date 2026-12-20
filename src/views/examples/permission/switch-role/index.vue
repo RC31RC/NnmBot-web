@@ -178,18 +178,13 @@
       switching.value = true
 
       // 模拟登录请求
-      const { token } = await fetchLogin({
+      const session = await fetchLogin({
         userName: account.userName,
-        password: account.password
+        password: account.password,
+        rememberMe: false
       })
 
-      // 验证token
-      if (!token) {
-        throw new Error('Login failed - no token received')
-      }
-
-      // 存储token和用户信息
-      userStore.setToken(token)
+      userStore.setToken(session)
       const userInfo = await fetchGetUserInfo()
       userStore.setUserInfo(userInfo)
 

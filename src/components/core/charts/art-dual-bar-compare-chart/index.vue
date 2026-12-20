@@ -132,6 +132,9 @@
           ? {
               ...getTooltipStyle(),
               trigger: 'axis',
+              valueFormatter: props.absoluteValues
+                ? (value) => Math.abs(Number(value)).toLocaleString()
+                : undefined,
               axisPointer: {
                 type: 'none' // 去除指示线
               }
@@ -161,7 +164,12 @@
           type: 'value',
           min: props.yAxisMin,
           max: props.yAxisMax,
-          axisLabel: getAxisLabelStyle(props.showAxisLabel),
+          axisLabel: {
+            ...getAxisLabelStyle(props.showAxisLabel),
+            ...(props.absoluteValues
+              ? { formatter: (value: number) => Math.abs(value).toLocaleString() }
+              : {})
+          },
           axisLine: getAxisLineStyle(props.showAxisLine),
           splitLine: getSplitLineStyle(props.showSplitLine)
         },

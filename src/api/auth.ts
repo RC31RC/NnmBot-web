@@ -1,4 +1,7 @@
-import request, { ADMIN_API_PREFIX } from '@/utils/http'
+import request, { ADMIN_API_PREFIX, withSessionLock } from '@/utils/http'
+import { isHttpError } from '@/utils/http/error'
+import { ApiStatus } from '@/utils/http/status'
+import { $t } from '@/locales'
 import { useUserStore } from '@/store/modules/user'
 
 /**
@@ -7,29 +10,45 @@ import { useUserStore } from '@/store/modules/user'
  * @returns 登录响应
  */
 export function fetchLogin(params: Api.Auth.LoginParams) {
-  return request.post<Api.Auth.LoginResponse>({
-    url: `${ADMIN_API_PREFIX}/auth/login`,
-    data: params,
-    skipAuthRefresh: true
+  return withSessionLock(async () => {
+    const session = await request.post<Api.Auth.LoginResponse>({
+      url: `${ADMIN_API_PREFIX}/auth/login`,
+      data: params,
+      withCredentials: true,
+      skipAuthRefresh: true
+    })
+    if (
+      !session?.token ||
+      !session.sessionId ||
+      !Number.isInteger(session.expiresInSeconds) ||
+      session.expiresInSeconds <= 0
+    ) {
+      throw new Error('登录响应缺少有效的令牌信息')
+    }
+    return session
   })
 }
 
-/** 用户主动退出时撤销当前会话，并立即清空浏览器状态。 */
+/** 立即清空本地状态。若换票正在进行，等待新 Cookie 生效再注销同一设备。 */
 export function signOut() {
   const user = useUserStore()
-  const token = user.accessToken
-  if (token) {
-    void request
-      .post<void>({
+  const sessionId = user.sessionId
+  user.logOut()
+  if (sessionId) {
+    void withSessionLock(() =>
+      request.post<void>({
         url: `${ADMIN_API_PREFIX}/auth/logout`,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { 'X-Nnm-Session': sessionId },
+        withCredentials: true,
         skipAuthRefresh: true,
         showErrorMessage: false,
         timeout: 5000
       })
-      .catch(() => undefined)
+    ).catch((error: unknown) => {
+      if (isHttpError(error) && error.code === ApiStatus.unauthorized) return
+      ElMessage.warning($t('common.logoutUnconfirmed'))
+    })
   }
-  user.logOut()
 }
 
 /**

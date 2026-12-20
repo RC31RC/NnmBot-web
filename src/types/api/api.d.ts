@@ -24,7 +24,7 @@
  * ## 使用方式
  *
  * ```typescript
- * const params: Api.Auth.LoginParams = { userName: 'admin', password: '123456' }
+ * const params: Api.Auth.LoginParams = { userName: 'admin', password: '123456', rememberMe: false }
  * const response: Api.Auth.UserInfo = await fetchUserInfo()
  * ```
  *
@@ -66,10 +66,12 @@ declare namespace Api {
     interface LoginParams {
       userName: string
       password: string
+      rememberMe: boolean
     }
 
     /** 登录响应 */
     interface LoginResponse {
+      sessionId: string
       token: string
       expiresInSeconds: number
     }
@@ -367,6 +369,8 @@ declare namespace Api {
       triggers: BotCommandTrigger[]
       cooldownSeconds: number
       mentionInvoker: boolean
+      supportsLeadingArguments: boolean
+      leadingArgumentsEnabled: boolean
       permissionOverride: string
       systemRoles: { id: number; name: string | null; enabled: boolean }[]
       groupRoleRequired?: BotCommandGroupRole
@@ -384,6 +388,7 @@ declare namespace Api {
       triggers: BotCommandTrigger[]
       cooldownSeconds: number
       mentionInvoker: boolean
+      leadingArgumentsEnabled: boolean
       permissionOverride?: string
       groupRoleRequired?: BotCommandGroupRole
       memberRecordRequired: boolean

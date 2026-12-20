@@ -31,9 +31,9 @@ export async function consumeSseStream<T>(
   if (response.status === 401) {
     await response.body?.cancel()
     signal?.throwIfAborted()
-    await renewAfterUnauthorized(session)
+    const renewed = await renewAfterUnauthorized(session)
     signal?.throwIfAborted()
-    response = await openSse(url, session.token, signal)
+    response = await openSse(url, renewed.token, signal)
   }
   if (!response.ok || !response.body) {
     throw new Error(`SSE 连接失败（${response.status}）`)

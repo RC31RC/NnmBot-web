@@ -6,8 +6,11 @@
       <h1 class="title">{{ AppConfig.systemInfo.name }}</h1>
     </div>
 
-    <div class="left-img">
+    <div class="left-img" aria-hidden="true">
       <ThemeSvg :src="loginIcon" size="100%" />
+      <div class="lotus-emblem">
+        <img src="@imgs/common/nnmbot-crown.webp" alt="" />
+      </div>
     </div>
 
     <div class="text-wrap">
@@ -72,7 +75,7 @@
 
 <script setup lang="ts">
   import AppConfig from '@/config'
-  import loginIcon from '@imgs/svg/login_icon.svg'
+  import loginIcon from '@imgs/svg/nnmbot-console.svg'
   import { themeAnimation } from '@/utils/ui/animation'
 
   // 定义 props
@@ -120,9 +123,41 @@
       position: absolute;
       inset: 0 0 10.5%;
       z-index: 10;
-      width: 40%;
+      width: min(72%, 77vh, 600px);
+      height: fit-content;
+      aspect-ratio: 600 / 510;
       margin: auto;
+      line-height: 0;
       animation: slideInLeft 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+    }
+
+    .lotus-emblem {
+      position: absolute;
+      inset: 16% auto auto 21%;
+      width: 58%;
+      filter: drop-shadow(0 12px 14px color-mix(in srgb, var(--el-color-primary) 22%, transparent));
+      isolation: isolate;
+
+      img {
+        width: 100%;
+        height: auto;
+      }
+
+      // 用原图透明通道限定反光范围，保留金属与宝石的固有色。
+      &::after {
+        position: absolute;
+        inset: 0;
+        content: '';
+        background: linear-gradient(
+          145deg,
+          var(--el-color-primary),
+          transparent 46%,
+          var(--el-color-primary)
+        );
+        mix-blend-mode: color;
+        opacity: 0.62;
+        mask: url('@imgs/common/nnmbot-crown.webp') center / contain no-repeat;
+      }
     }
 
     .text-wrap {

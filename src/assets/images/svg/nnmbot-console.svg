@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 510" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <defs>
+    <linearGradient id="crown-crystal" x1=".1" y1="0" x2=".74" y2="1">
+      <stop stop-color="var(--el-color-primary-dark-2)"/><stop offset=".26" stop-color="var(--el-color-primary-light-3)"/>
+      <stop offset=".5" stop-color="#F7FFFF"/><stop offset=".74" stop-color="#FFDBE9"/>
+      <stop offset="1" stop-color="var(--el-color-primary)"/>
+    </linearGradient>
+    <linearGradient id="crown-edge" x2=".4" y2=".9">
+      <stop stop-color="#243557"/><stop offset=".5" stop-color="var(--el-color-primary-dark-2)"/><stop offset="1" stop-color="#76314B"/>
+    </linearGradient>
+    <radialGradient id="crown-glow">
+      <stop stop-color="var(--el-color-primary)" stop-opacity=".34"/>
+      <stop offset="1" stop-color="var(--el-color-primary)" stop-opacity="0"/>
+    </radialGradient>
+    <path id="crown-dust" d="M0-7 4 0 0 7-4 0Z"/>
+    <path id="crown-star" d="M0-15Q1-1 12 0Q1 1 0 15Q-1 1-12 0Q-1-1 0-15" fill="white"/>
+    <g id="crown-leaf">
+      <path d="M0-32 13 3 0 32-11-3Z" fill="url(#crown-crystal)" stroke="url(#crown-edge)"/>
+      <path d="M0-32 2 1-11-3Z" fill="white"/><path d="M2 1 0 32 13 3Z" fill="var(--el-color-primary)" opacity=".6"/>
+      <path d="M0-32 2 1 0 32" stroke="white"/>
+    </g>
+    <g id="crown-orbits" stroke="var(--el-color-primary)">
+      <path d="M264 50A202 202 0 0 0 98 245M98 267A202 202 0 0 0 260 448" stroke-width="1.35" opacity=".72"/>
+      <path d="M212 35A236 236 0 0 0 67 220M85 348A236 236 0 0 0 188 458" stroke-width=".9" opacity=".52"/>
+      <path d="M229 86A179 179 0 0 0 134 318M152 351Q184 404 251 428" opacity=".52" stroke-dasharray="2 7" stroke-width="2"/>
+      <path d="M164 96 116 96 88 124H45M102 295 72 325H45M104 205 70 239H26" opacity=".6"/>
+      <circle cx="164" cy="96" r="5" fill="var(--default-box-color)"/><circle cx="45" cy="124" r="3"/>
+      <circle cx="45" cy="325" r="3" fill="var(--el-color-primary)"/><circle cx="26" cy="239" r="3"/>
+      <path d="M122 350A203 203 0 0 0 201 429" stroke-width="4" opacity=".7"/>
+      <path d="M148 65 158 79M127 86 134 94M112 103 120 111" opacity=".8"/>
+      <circle cx="216" cy="69" r="3" fill="var(--el-color-primary)"/>
+    </g>
+  </defs>
+  <ellipse cx="300" cy="250" rx="275" ry="250" fill="url(#crown-glow)"/>
+  <use href="#crown-orbits"/><use href="#crown-orbits" transform="translate(600) scale(-1 1)"/>
+  <path d="M300 8V54M285 23 300 45 315 23M300 388V492M281 425 300 456 319 425" stroke="#B7884C" stroke-width="1.5"/>
+  <use href="#crown-leaf" transform="translate(300 460) scale(.54)"/>
+  <use href="#crown-leaf" transform="translate(93 165) rotate(-35) scale(.77)"/>
+  <use href="#crown-leaf" transform="translate(502 329) rotate(32) scale(.86)"/>
+  <use href="#crown-leaf" transform="translate(441 78) rotate(42) scale(.5)"/>
+  <use href="#crown-leaf" transform="translate(158 378) rotate(-40) scale(.59)"/>
+  <g fill="var(--el-color-primary)">
+    <use href="#crown-dust" x="300" y="10"/><use href="#crown-dust" x="300" y="493"/>
+    <use href="#crown-dust" x="481" y="193"/><use href="#crown-dust" x="86" y="362"/>
+    <use href="#crown-dust" x="403" y="425"/><use href="#crown-dust" x="226" y="108"/>
+  </g>
+  <g fill="#AE1F43">
+    <use href="#crown-dust" x="372" y="68"/><use href="#crown-dust" x="524" y="216"/>
+    <use href="#crown-dust" x="123" y="300"/><use href="#crown-dust" x="238" y="417"/>
+  </g>
+  <path d="M88 165 146 137 192 135M409 135 457 137 508 165M97 335 156 372 195 372M405 372 444 372 503 335" stroke="var(--el-color-primary)" opacity=".42" stroke-width=".8"/>
+  <use href="#crown-star" x="143" y="175"/><use href="#crown-star" x="461" y="341"/>
+  <use href="#crown-star" x="378" y="102"/>
+</svg>

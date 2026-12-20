@@ -60,21 +60,42 @@
     >
       <ElButton @click="selected = undefined">返回集群总览</ElButton>
     </ElEmpty>
-    <template v-if="cluster && !selected">
+    <template v-if="cluster && (!selected || sample)">
       <section class="kpis">
-        <article v-for="tile in overview" :key="tile.name" class="panel tile">
-          <span>{{ tile.name }}</span>
+        <article
+          v-for="(tile, i) in sample ? tiles : overview"
+          :key="tile.name"
+          class="art-card-sm panel tile"
+        >
+          <div class="tile-label">
+            <span>{{ tile.name }}</span>
+            <div class="metric-icon" :style="{ color: accents[i].color }">
+              <ArtSvgIcon :icon="accents[i].icon" />
+            </div>
+          </div>
           <strong>{{ tile.value }}</strong>
           <ElProgress
             :percentage="tile.ratio"
             :show-text="false"
             :stroke-width="5"
-            :color="tile.ratio >= 90 ? 'var(--el-color-warning)' : 'var(--el-color-primary)'"
+            :color="tile.ratio >= 90 ? 'var(--el-color-danger)' : accents[i].color"
           />
           <p>{{ tile.note }}</p>
         </article>
       </section>
-      <article class="panel">
+      <PerformanceCharts
+        v-if="nodes.length"
+        :key="selected || 'overview'"
+        :nodes="scopeNodes"
+        :sampled-at="sample?.sampledAt ?? cluster.sampledAt"
+        :labels="labels"
+        :caches="caches"
+        :single="!!sample"
+      />
+      <ElEmpty v-else description="当前没有可用的实例快照" />
+    </template>
+    <template v-if="cluster && !selected">
+      <article class="art-card-sm panel">
         <h3
           >实例对比 <small>查询时间 {{ time(cluster.sampledAt) }}</small></h3
         >
@@ -117,7 +138,7 @@
         </ElTable>
       </article>
       <section class="pair">
-        <article class="panel">
+        <article class="art-card-sm panel">
           <h3>命令与投递 <small>各实例自启动以来累计</small></h3>
           <ElTable
             :data="comparison"
@@ -133,7 +154,7 @@
             <ElTableColumn prop="deliveryFailed" label="投递失败" align="right" min-width="82" />
           </ElTable>
         </article>
-        <article class="panel">
+        <article class="art-card-sm panel">
           <h3
             >集群负载 <small>{{ nodes.length }} 个实例</small></h3
           >
@@ -155,21 +176,8 @@
       </section>
     </template>
     <template v-if="sample">
-      <section class="kpis">
-        <article v-for="tile in tiles" :key="tile.name" class="panel tile">
-          <span>{{ tile.name }}</span>
-          <strong>{{ tile.value }}</strong>
-          <ElProgress
-            :percentage="tile.ratio"
-            :show-text="false"
-            :stroke-width="5"
-            :color="tile.ratio >= 90 ? 'var(--el-color-warning)' : 'var(--el-color-primary)'"
-          />
-          <p>{{ tile.note }}</p>
-        </article>
-      </section>
       <section class="pair">
-        <article class="panel">
+        <article class="art-card-sm panel">
           <h3>命令链路 <small>毫秒</small></h3>
           <p>次数与均值从启动累计，分位值取近 5 分钟。各阶段可重叠。</p>
           <ElTable :data="sample.stages" size="small" empty-text="尚无命令样本" max-height="425">
@@ -192,7 +200,7 @@
             </ElTableColumn>
           </ElTable>
         </article>
-        <article class="panel">
+        <article class="art-card-sm panel">
           <h3>消息与投递 <small>累计</small></h3>
           <dl>
             <template v-for="line in messageLines" :key="line[0]">
@@ -222,7 +230,7 @@
         </article>
       </section>
       <section class="pair">
-        <article class="panel">
+        <article class="art-card-sm panel">
           <h3>本地缓存与请求合并</h3>
           <p
             >成图权重 {{ memory('nnm.image.weight') }} / {{ memory('nnm.image.budget') }} · 合并成图
@@ -243,7 +251,7 @@
           </ElTable>
           <p>市场只合并在途请求。QQ 素材按账号及会话隔离。</p>
         </article>
-        <article class="panel">
+        <article class="art-card-sm panel">
           <h3>执行器</h3>
           <dl>
             <dt>已预留 / 消息预算</dt
@@ -267,7 +275,7 @@
           </ElTable>
         </article>
       </section>
-      <article class="panel">
+      <article class="art-card-sm panel">
         <h3>外部 HTTP 请求 <small>公共客户端累计</small></h3>
         <p
           >失败包含限流。赏金补充超时 {{ count('bounty.timeout') }} 次，入侵补充超时
@@ -299,12 +307,21 @@
     watch
   } from 'vue'
   import { fetchPerformance, type PerformanceCluster } from '@/api/performance'
+  import PerformanceCharts from './modules/performance-charts.vue'
   defineOptions({ name: 'SystemPerformance' })
+  const accents = [
+    { icon: 'ri:cpu-line', color: 'var(--el-color-primary)' },
+    { icon: 'ri:ram-line', color: '#11b59b' },
+    { icon: 'ri:database-2-line', color: '#946fee' },
+    { icon: 'ri:stack-line', color: '#eb9631' }
+  ]
   const cluster = shallowRef<PerformanceCluster>()
   const selected = ref<string>()
   const nodes = computed(() => cluster.value?.instances ?? [])
   const sample = computed(() => nodes.value.find((node) => node.instance === selected.value))
-  const time = (stamp: string) => new Date(stamp).toLocaleTimeString('zh-CN')
+  const scopeNodes = computed(() => (sample.value ? [sample.value] : nodes.value))
+  const time = (stamp: string) =>
+    new Date(stamp).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
   function selectNode(row: { instance: string }) {
     selected.value = row.instance
   }
@@ -392,7 +409,8 @@
   }
   const r = (key: string) => sample.value?.resources[key]
   const read = (key: string) => r(key) ?? '—'
-  const count = (key: string) => Number(sample.value?.events[key] ?? 0)
+  const count = (key: string) =>
+    scopeNodes.value.reduce((sum, node) => sum + Number(node.events[key] ?? 0), 0)
   const pair = (key: string, max: string) => read(key) + ' / ' + read(max)
   const memory = (key: string) =>
     r(key) == null ? '—' : (Number(r(key)) / 1048576).toFixed(2) + ' MiB'
@@ -605,7 +623,7 @@
 
     p,
     small,
-    .tile span {
+    .tile-label > span {
       font-size: 13px;
       font-weight: 400;
       color: var(--el-text-color-secondary);
@@ -620,9 +638,6 @@
     .panel {
       min-width: 0;
       padding: 20px;
-      background: var(--el-bg-color);
-      border: 1px solid var(--el-border-color-lighter);
-      border-radius: 12px;
     }
 
     .pair,
@@ -632,13 +647,33 @@
       gap: 16px;
     }
 
+    .tile-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .metric-icon {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      font-size: 19px;
+      background: color-mix(in srgb, currentcolor 11%, transparent);
+      border-radius: 11px;
+    }
+
+    .tile p {
+      margin-bottom: 0;
+    }
+
     .kpis {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
     strong {
       display: block;
-      margin: 10px 0 14px;
+      margin: 2px 0 14px;
       font-size: clamp(21px, 1.8vw, 28px);
       font-weight: 600;
     }

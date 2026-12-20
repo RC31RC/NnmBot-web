@@ -8,13 +8,13 @@ const fastEnterConfig: FastEnterConfig = {
   minWidth: 1200,
   applications: [
     {
-      name: '工作台',
+      name: '性能监控',
       description: '系统概览与运行状态',
       icon: 'ri:pie-chart-line',
       iconColor: '#377dff',
       enabled: true,
       order: 1,
-      routeName: 'Console'
+      routeName: 'SystemPerformance'
     },
     {
       name: '机器人实例',

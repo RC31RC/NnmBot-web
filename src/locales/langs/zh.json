@@ -36,6 +36,7 @@
     "tips": "提示",
     "cancel": "取消",
     "confirm": "确定",
+    "logoutUnconfirmed": "已在本机退出，未能确认服务器会话已注销。",
     "logOutTips": "您是否要退出登录?"
   },
   "warframe": {
@@ -180,10 +181,10 @@
     }
   },
   "notice": {
-    "title": "通知",
+    "title": "收件箱",
     "clear": "清空",
-    "delete": "删除通知",
-    "bar": ["通知", "消息", "代办"],
+    "delete": "关闭提醒",
+    "bar": ["通知", "消息", "待办"],
     "text": ["暂无"],
     "viewAll": "查看全部"
   },
@@ -200,8 +201,8 @@
   },
   "login": {
     "leftView": {
-      "title": "一款兼具设计美学与高效开发的后台系统",
-      "subTitle": "美观实用的界面，经过视觉优化，确保卓越的用户体验"
+      "title": "NnmBot 控制台",
+      "subTitle": "Warframe 数据、机器人与社群管理"
     },
     "title": "欢迎回来",
     "subTitle": "输入您的账号和密码登录",
@@ -217,7 +218,7 @@
     },
     "sliderText": "按住滑块拖动",
     "sliderSuccessText": "验证成功",
-    "rememberPwd": "记住密码",
+    "rememberMe": "记住我（30 天）",
     "forgetPwd": "忘记密码",
     "btnText": "登录",
     "noAccount": "还没有账号？",

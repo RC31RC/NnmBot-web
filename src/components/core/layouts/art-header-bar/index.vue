@@ -111,12 +111,15 @@
 
         <!-- 通知按钮 -->
         <ArtIconButton
-          v-if="shouldShowNotification"
+          v-if="canViewInbox"
           icon="ri:notification-2-line"
           class="notice-button relative"
           @click="visibleNotice"
         >
-          <div class="absolute top-2 right-2 size-1.5 !bg-danger rounded-full"></div>
+          <div
+            v-if="noticeCount > 0"
+            class="absolute top-2 right-2 size-1.5 !bg-danger rounded-full"
+          ></div>
         </ArtIconButton>
 
         <!-- 聊天按钮 -->
@@ -131,7 +134,12 @@
 
         <!-- 设置按钮 -->
         <div v-if="shouldShowSettings">
-          <ElPopover :visible="showSettingGuide" placement="bottom-start" :width="190" :offset="0">
+          <ElPopover
+            :visible="showSettingGuide && !showNotice"
+            placement="bottom-start"
+            :width="190"
+            :offset="0"
+          >
             <template #reference>
               <div class="flex-cc">
                 <ArtIconButton icon="ri:settings-line" class="setting-btn" @click="openSetting" />
@@ -164,7 +172,7 @@
     <ArtWorkTab />
 
     <!-- 通知 -->
-    <ArtNotification v-model:value="showNotice" ref="notice" />
+    <ArtNotification v-if="canViewInbox" v-model:value="showNotice" @count="noticeCount = $event" />
   </div>
 </template>
 
@@ -181,6 +189,7 @@
   import { mittBus } from '@/utils/sys'
   import { themeAnimation } from '@/utils/ui/animation'
   import { useCommon } from '@/hooks/core/useCommon'
+  import { useAuth } from '@/hooks/core/useAuth'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import ArtUserMenu from './widget/ArtUserMenu.vue'
 
@@ -219,8 +228,18 @@
   const { language } = storeToRefs(userStore)
   const { menuList } = storeToRefs(menuStore)
 
+  const { hasAuth } = useAuth()
+  const canViewInbox = computed(
+    () => shouldShowNotification.value && hasAuth('system:notification:view')
+  )
   const showNotice = ref(false)
-  const notice = ref(null)
+  const noticeCount = ref(0)
+  watch(
+    () => router.currentRoute.value.fullPath,
+    () => {
+      showNotice.value = false
+    }
+  )
 
   // 菜单类型判断
   const isLeftMenu = computed(() => menuType.value === MenuTypeEnum.LEFT)

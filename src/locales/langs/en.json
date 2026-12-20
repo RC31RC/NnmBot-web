@@ -36,6 +36,7 @@
     "tips": "Prompt",
     "cancel": "Cancel",
     "confirm": "Confirm",
+    "logoutUnconfirmed": "Signed out locally. Server sign-out could not be confirmed.",
     "logOutTips": "Do you want to log out?"
   },
   "warframe": {
@@ -180,9 +181,9 @@
     }
   },
   "notice": {
-    "title": "Notice",
+    "title": "Inbox",
     "clear": "Clear",
-    "delete": "Delete notification",
+    "delete": "Dismiss reminder",
     "bar": ["Notice", "Message", "Todo"],
     "text": ["No"],
     "viewAll": "View all"
@@ -200,8 +201,8 @@
   },
   "login": {
     "leftView": {
-      "title": "A backend system of beauty and efficiency",
-      "subTitle": "A sleek and practical interface for a great user experience"
+      "title": "NnmBot Console",
+      "subTitle": "Warframe data, bots and community management"
     },
     "title": "Welcome back",
     "subTitle": "Please enter your account and password to login",
@@ -217,7 +218,7 @@
     },
     "sliderText": "Please slide to verify",
     "sliderSuccessText": "Verification successful",
-    "rememberPwd": "Remember password",
+    "rememberMe": "Remember me for 30 days",
     "forgetPwd": "Forgot password",
     "btnText": "Login",
     "noAccount": "No account yet?",

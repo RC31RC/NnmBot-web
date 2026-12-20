@@ -63,9 +63,7 @@
             </div>
 
             <div class="flex-cb mt-2 text-sm">
-              <ElCheckbox v-model="formData.rememberPassword">{{
-                $t('login.rememberPwd')
-              }}</ElCheckbox>
+              <ElCheckbox v-model="formData.rememberMe">{{ $t('login.rememberMe') }}</ElCheckbox>
               <RouterLink class="text-theme" :to="{ name: 'ForgetPassword' }">{{
                 $t('login.forgetPwd')
               }}</RouterLink>
@@ -132,7 +130,7 @@
   const formData = reactive({
     username: '',
     password: '',
-    rememberPassword: true
+    rememberMe: false
   })
 
   const rules = computed<FormRules>(() => ({
@@ -166,20 +164,11 @@
 
       const session = await fetchLogin({
         userName: username,
-        password
+        password,
+        rememberMe: formData.rememberMe
       })
 
-      // 验证token
-      if (
-        !session.token ||
-        !Number.isInteger(session.expiresInSeconds) ||
-        session.expiresInSeconds < -1
-      ) {
-        throw new Error('登录响应缺少有效的令牌信息')
-      }
-
-      // 存储 token 和登录状态
-      userStore.setToken(session.token, session.expiresInSeconds)
+      userStore.setToken(session)
       userStore.setLoginStatus(true)
 
       // 等待权限菜单和动态路由初始化完成后再提示成功。
@@ -224,7 +213,7 @@
 
   // 重置拖拽验证
   const resetDragVerify = () => {
-    dragVerify.value.reset()
+    dragVerify.value?.reset()
   }
 
   /**
