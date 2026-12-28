@@ -298,7 +298,8 @@
       "title": "Outside"
     },
     "dashboard": {
-      "title": "Dashboard",
+      "performance": "Performance",
+      "title": "Operations",
       "console": "Console",
       "analysis": "Analysis",
       "ecommerce": "Ecommerce"
@@ -364,6 +365,7 @@
       }
     },
     "system": {
+      "notifications": "Admin Notices",
       "title": "System Settings",
       "user": "User Manage",
       "role": "Role Manage",
@@ -382,27 +384,28 @@
     },
     "bot": {
       "title": "Bot Management",
-      "instance": "Instance Management",
+      "instance": "Bot Instances",
       "command": {
-        "title": "Command Management",
+        "fencing": "Fencing Items",
+        "title": "Commands & Features",
         "system": "System Commands",
         "status": "Status",
         "help": "Help",
         "warframe": "Warframe Commands",
-        "template": "Template Management"
+        "template": "Message Templates"
       },
       "capability": "Instance Capabilities",
       "group": "Group Management",
-      "notification": "Notification Editor",
+      "notification": "Group Notifications",
       "cluster": "Cluster Management"
     },
     "warframe": {
       "title": "Warframe",
       "alias": "Item Aliases",
-      "data": "Game Data",
-      "worldState": "World State",
+      "data": "Official Data",
+      "worldState": "Live Data",
       "community": "Community Data",
-      "forum": "Forum",
+      "forum": "Forum Management",
       "forumArticles": "Article Management",
       "forumDetail": "Forum Article Detail",
       "forumPublish": "New Forum Article"

@@ -1,19 +1,27 @@
 <template>
   <section class="charts">
-    <article class="art-card-sm">
+    <article class="art-card">
       <header>
         <h3>资源趋势</h3>
-        <span>{{ samples.length }} 个采样点</span>
+        <ElRadioGroup v-model="resource" size="small" aria-label="选择趋势指标">
+          <ElRadioButton value="runtime">CPU 与内存</ElRadioButton>
+          <ElRadioButton value="capacity">连接与队列</ElRadioButton>
+        </ElRadioGroup>
       </header>
-      <p
-        >{{ single ? '当前实例进程 CPU' : '各实例最高进程 CPU' }} 与堆内存使用率 · 本次查看最近 60
-        次</p
-      >
+      <p>
+        {{
+          resource === 'capacity'
+            ? '数据库连接与命令队列占用率'
+            : (single ? '当前实例' : '实例最高') + '进程 CPU 与堆内存使用率'
+        }}
+        · 最近 {{ samples.length }} 个采样点
+      </p>
       <ArtLineChart
         v-if="series.length"
         :data="series"
         :x-axis-data="samples.map((point) => point.time)"
-        :colors="[setting.systemThemeColor, '#15b79e']"
+        :colors="series.map((entry) => entry.color)"
+        :show-axis-line="false"
         :smooth="false"
         :symbol="samples.length < 12 ? 'circle' : 'none'"
         :symbol-size="7"
@@ -26,14 +34,14 @@
       <ElEmpty v-else :image-size="86" description="暂无资源读数" />
     </article>
 
-    <article class="art-card-sm">
+    <article class="art-card">
       <header><h3>消息投递</h3><span>启动以来</span></header>
       <p>成功率按已返回结果的投递次数计算</p>
       <div v-if="delivery.total" class="delivery">
         <ArtRingChart
           :data="delivery.data"
           :colors="[setting.systemThemeColor, '#f17575']"
-          :radius="['68%', '86%']"
+          :radius="['70%', '86%']"
           :border-radius="4"
           height="204px"
           :center-text="delivery.rate"
@@ -52,7 +60,7 @@
       <ElEmpty v-else :image-size="86" description="暂无投递记录" />
     </article>
 
-    <article class="art-card-sm">
+    <article class="art-card">
       <header>
         <h3>耗时最高的阶段</h3>
         <ElRadioGroup v-model="metric" size="small" aria-label="耗时统计方式">
@@ -70,17 +78,18 @@
         }}
         · 毫秒</p
       >
-      <ArtBarChart
+      <ArtHBarChart
         v-if="slowest.length"
+        :show-axis-line="false"
         :data="slowest.map((row) => row.value)"
         :x-axis-data="slowest.map((row) => row.name)"
-        bar-width="34%"
+        bar-width="48%"
         height="216px"
       />
       <ElEmpty v-else :image-size="86" description="暂无耗时样本" />
     </article>
 
-    <article class="art-card-sm">
+    <article class="art-card">
       <header><h3>复用与加载</h3><span>启动以来 · 次</span></header>
       <p>上方为复用，下方为加载。市场查询只合并在途请求。</p>
       <ArtDualBarCompareChart
@@ -117,7 +126,16 @@
   }>()
   const setting = useSettingStore()
   const metric = ref<'mean' | 'p95'>('mean')
-  const samples = shallowRef<{ time: string; cpu?: number; heap?: number }[]>([])
+  const resource = ref<'runtime' | 'capacity'>('runtime')
+  const samples = shallowRef<
+    {
+      time: string
+      cpu?: number
+      heap?: number
+      connections?: number
+      queue?: number
+    }[]
+  >([])
   const percentage = (fraction: number) => Math.round(fraction * 10000) / 100
 
   // 只保留轻量读数。同一快照不重复计点，切换范围时由组件 key 清空趋势。
@@ -126,15 +144,21 @@
     (stamp, previous) => {
       const resources = props.nodes.map((node) => node.resources)
       const cpu = resources.map((row) => row['process.cpu.usage']).filter(Number.isFinite)
-      const heapKnown = resources.every((row) => row['heap.max'] > 0 && row['heap.used'] != null)
-      const sum = (key: string) => resources.reduce((total, row) => total + Number(row[key]), 0)
+      // 按容量加权汇总。任一实例缺读数时断开这一采样点，不为缺失节点补零。
+      const utilization = (used: string, capacity: string) => {
+        if (!resources.every((row) => Number.isFinite(row[used]) && row[capacity] > 0)) return
+        const sum = (key: string) => resources.reduce((total, row) => total + row[key], 0)
+        return percentage(sum(used) / sum(capacity))
+      }
       const point = {
         time: new Date(stamp).toLocaleTimeString('zh-CN', {
           hour12: false,
           timeZone: 'Asia/Shanghai'
         }),
         cpu: cpu.length ? percentage(Math.max(...cpu)) : undefined,
-        heap: heapKnown ? percentage(sum('heap.used') / sum('heap.max')) : undefined
+        heap: utilization('heap.used', 'heap.max'),
+        connections: utilization('hikaricp.connections.active', 'hikaricp.connections.max'),
+        queue: utilization('nnm.command.ingress.queued', 'ingress.capacity')
       }
       const gap = Date.parse(stamp) - Date.parse(previous ?? '')
       samples.value = gap < 0 || gap > 60000 ? [point] : [...samples.value.slice(-59), point]
@@ -143,12 +167,23 @@
   )
 
   const series = computed(() => {
-    const result: LineDataItem[] = []
-    for (const key of ['cpu', 'heap'] as const) {
+    const result: Array<LineDataItem & { color: string }> = []
+    const fields =
+      resource.value === 'runtime'
+        ? ([
+            ['cpu', '进程 CPU', setting.systemThemeColor],
+            ['heap', '堆内存', '#15b79e']
+          ] as const)
+        : ([
+            ['connections', '数据库连接', '#946fee'],
+            ['queue', '命令排队', '#eb9631']
+          ] as const)
+    for (const [key, title, color] of fields) {
       const values = samples.value.map((point) => point[key])
       if (values.some((value) => value != null)) {
         result.push({
-          name: key === 'cpu' ? '进程 CPU (%)' : '堆内存 (%)',
+          name: title + ' (%)',
+          color,
           data: values.map((value) => value ?? Number.NaN)
         })
       }
@@ -193,6 +228,7 @@
       })
       .sort((a, b) => b.value - a.value)
       .slice(0, 5)
+      .reverse() // 水平分类轴从下向上排列，让耗时最长的阶段位于顶部。
   })
   const activity = computed(() => props.caches.filter((row) => row.total))
   const limit = (field: 'hits' | 'loads') => {
@@ -215,6 +251,7 @@
 
     header {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       align-items: center;
       justify-content: space-between;
@@ -247,8 +284,12 @@
 
     .legend {
       display: grid;
-      gap: 2px;
-      margin: 14px 0;
+      gap: 3px;
+      padding: 10px 12px;
+      margin: 8px 0;
+      overflow-wrap: anywhere;
+      background: var(--el-fill-color-lighter);
+      border-radius: 10px;
     }
 
     i {

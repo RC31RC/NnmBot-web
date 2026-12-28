@@ -78,7 +78,7 @@ const menus = [
         name: 'OfficialFixture',
         path: 'data',
         component: '/warframe/data',
-        meta: { title: '官方游戏数据' }
+        meta: { title: '官方数据' }
       }
     ]
   }
@@ -94,6 +94,8 @@ try {
     ({ version, buttons }) => {
       const user = {
         isLogin: true,
+        sessionId: 'mock-session',
+        tokenRenewAt: Date.now() + 3600000,
         accessToken: 'mock-only',
         info: { userId: 90001, userName: 'fixture', roles: ['R_SUPER'], buttons }
       }

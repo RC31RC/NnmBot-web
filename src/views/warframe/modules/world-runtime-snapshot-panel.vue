@@ -1,5 +1,5 @@
 <template>
-  <div v-loading="loading" class="runtime-snapshot-panel">
+  <div ref="panel" v-loading="loading" class="runtime-snapshot-panel">
     <ArtTableHeader
       :loading="loading"
       layout="refresh,fullscreen"
@@ -31,7 +31,12 @@
       :closable="false"
       class="mt-4"
     />
-    <ElDescriptions :column="metadataColumns" border class="mt-4">
+    <ElDescriptions
+      :column="metadataColumns"
+      :label-width="isArbitration ? 112 : undefined"
+      border
+      class="mt-4"
+    >
       <ElDescriptionsItem label="快照状态">
         <ElTag :type="!snapshot?.available ? `info` : snapshot.stale ? `warning` : `success`">
           {{
@@ -42,11 +47,33 @@
       <ElDescriptionsItem label="抓取时间">
         {{ formatWorldTimestamp(snapshot?.fetchedAt) }}
       </ElDescriptionsItem>
-      <ElDescriptionsItem label="来源">{{ snapshot?.source || '-' }}</ElDescriptionsItem>
+      <ElDescriptionsItem :label="isArbitration ? '排期来源' : '来源'">{{
+        snapshot?.source || '-'
+      }}</ElDescriptionsItem>
       <ElDescriptionsItem v-if="isSchedule" label="排期覆盖范围">
         {{ formatWorldTimestamp(coverageFrom) }} ～ {{ formatWorldTimestamp(coverageUntil) }}
       </ElDescriptionsItem>
       <ElDescriptionsItem v-else-if="isRivenWeekly" label="平台">PC</ElDescriptionsItem>
+      <template v-if="isArbitration">
+        <ElDescriptionsItem label="效率评级">
+          <ElTag :type="!rating ? 'info' : rating.stale ? 'warning' : 'success'">
+            {{ !rating ? '等待首次采集' : rating.stale ? '保留上次评级' : '已自动更新' }}
+          </ElTag>
+          <span v-if="rating" class="ml-2">{{ formatWorldTimestamp(rating.publishedAt) }}</span>
+        </ElDescriptionsItem>
+        <ElDescriptionsItem label="战绩日期">
+          {{ rating ? rating.from + ' ～ ' + rating.through : '—' }}
+        </ElDescriptionsItem>
+        <ElDescriptionsItem label="战绩统计" :span="metadataColumns">
+          <div v-if="rating">
+            共 {{ rating.samples.toLocaleString('zh-CN') }} 场，覆盖
+            {{ rating.sampledNodes }} 个节点，其中 {{ rating.ratedNodes }} 个已评级。
+          </div>
+          <span class="text-g-600"
+            >按北京时间统计社区战绩。典型收益取中位数，满 10 场后显示高效收益（P75）和评级。</span
+          >
+        </ElDescriptionsItem>
+      </template>
     </ElDescriptions>
     <ElForm inline class="mt-5 snapshot-filters" @submit.prevent>
       <ElFormItem :label="isRivenWeekly ? `武器名称` : `节点／任务`">
@@ -110,6 +137,62 @@
           </ElTableColumn>
         </ElTable>
       </div>
+      <WorldDataTable v-else-if="isArbitration" :rows="rows">
+        <template #columns>
+          <ElTableColumn
+            v-if="compactArbitration"
+            label="任务与生息精华收益（每小时）"
+            align="left"
+          >
+            <template #default="{ row }">
+              <div class="arbitration-heading">
+                <strong>{{ row.node || row.nodeReference }}</strong>
+                <ElTag v-if="row.efficiencyGrade" size="small">{{ row.efficiencyGrade }} 级</ElTag>
+              </div>
+              <div>{{ [row.planet, row.missionType, row.enemy].filter(Boolean).join(' · ') }}</div>
+              <div class="text-sm text-g-600">{{
+                arbitrationTime(row.activation, row.expiry)
+              }}</div>
+              <div class="arbitration-yields">
+                <span>典型 {{ row.essenceAmount ?? '—' }}</span>
+                <span>高效 {{ row.upperQuartileAmount ?? '—' }}</span>
+                <span>{{ row.sampleCount ?? '—' }} 场</span>
+              </div>
+            </template>
+          </ElTableColumn>
+          <template v-else>
+            <ElTableColumn label="时段（北京时间）" min-width="144">
+              <template #default="{ row }">
+                <div>{{ formatWorldTimestamp(row.activation) }}</div>
+                <span class="text-sm text-g-600">至 {{ formatWorldTimestamp(row.expiry) }}</span>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn label="节点 / 任务" min-width="154" align="left">
+              <template #default="{ row }">
+                <strong>{{ row.node || row.nodeReference }}</strong>
+                <div class="text-sm text-g-600">{{
+                  [row.planet, row.missionType, row.enemy].filter(Boolean).join(' · ')
+                }}</div>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn label="典型收益/小时" min-width="114" align="right">
+              <template #default="{ row }">{{ row.essenceAmount ?? '—' }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="高效收益/小时" min-width="114" align="right">
+              <template #default="{ row }">{{ row.upperQuartileAmount ?? '—' }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="场数" min-width="74" align="right">
+              <template #default="{ row }">{{ row.sampleCount ?? '—' }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="评级" min-width="72">
+              <template #default="{ row }">
+                <ElTag v-if="row.efficiencyGrade">{{ row.efficiencyGrade }}</ElTag>
+                <span v-else>—</span>
+              </template>
+            </ElTableColumn>
+          </template>
+        </template>
+      </WorldDataTable>
       <WorldDataTable v-else :rows="rows" :columns="columns" />
     </template>
     <template v-else>
@@ -131,7 +214,13 @@
       v-model:page-size="size"
       :total="snapshot?.entries.total ?? 0"
       :page-sizes="[20, 50, 100]"
-      layout="total, sizes, prev, pager, next, jumper"
+      :layout="
+        isArbitration && compactArbitration
+          ? 'total, prev, pager, next'
+          : 'total, sizes, prev, pager, next, jumper'
+      "
+      :pager-count="isArbitration && compactArbitration ? 5 : 7"
+      :class="{ 'arbitration-pager': isArbitration }"
       class="mt-4"
       @current-change="() => load()"
       @size-change="search"
@@ -141,7 +230,7 @@
 
 <script setup lang="ts">
   import { computed, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
-  import { useDocumentVisibility, useWindowSize } from '@vueuse/core'
+  import { useDocumentVisibility, useElementSize, useWindowSize } from '@vueuse/core'
   import { ElMessage } from 'element-plus'
   import {
     queryArbitration,
@@ -184,7 +273,20 @@
     return '紫卡周成交统计'
   })
   const { width } = useWindowSize()
-  const metadataColumns = computed(() => (width.value < 768 ? 1 : 2))
+  const panel = ref<HTMLElement>()
+  const { width: panelWidth } = useElementSize(panel)
+  // 按表格可见宽度切换，侧栏展开或缩小时也能在一行内看到收益和评级。
+  const compactArbitration = computed(() => panelWidth.value < 800)
+  const arbitrationTime = (start: string, end: string) => {
+    const from = formatWorldTimestamp(start)
+    const until = formatWorldTimestamp(end)
+    return from.slice(0, 5) === until.slice(0, 5)
+      ? `${from} ～ ${until.slice(6)}`
+      : `${from} ～ ${until}`
+  }
+  const metadataColumns = computed(() =>
+    width.value < 768 || (isArbitration.value && compactArbitration.value) ? 1 : 2
+  )
   const loading = ref(false)
   const snapshot = ref<RuntimeSnapshotVO>()
   const rows = computed(() => snapshot.value?.entries.records ?? [])
@@ -198,35 +300,28 @@
   const coverageUntil = computed(
     () => (snapshot.value as ArbitrationManagementVO | undefined)?.rangeUntil
   )
-  const columns = computed(() =>
+  const rating = computed(() =>
     isArbitration.value
-      ? [
-          'activation',
-          'expiry',
-          'node',
-          'nodeReference',
-          'planet',
-          'missionType',
-          'enemy',
-          'essenceAmount',
-          'efficiencyGrade'
-        ]
-      : isSteelIncursions.value
-        ? ['activation', 'expiry', 'node', 'planet', 'missionType', 'enemy']
-        : isKuvaMissions.value
-          ? ['activation', 'expiry', 'node', 'missionType']
-          : [
-              'weaponName',
-              'compatibility',
-              'itemType',
-              'rerolled',
-              'avg',
-              'median',
-              'min',
-              'max',
-              'stddev',
-              'pop'
-            ]
+      ? (snapshot.value as ArbitrationManagementVO | undefined)?.rating
+      : undefined
+  )
+  const columns = computed(() =>
+    isSteelIncursions.value
+      ? ['activation', 'expiry', 'node', 'planet', 'missionType', 'enemy']
+      : isKuvaMissions.value
+        ? ['activation', 'expiry', 'node', 'missionType']
+        : [
+            'weaponName',
+            'compatibility',
+            'itemType',
+            'rerolled',
+            'avg',
+            'median',
+            'min',
+            'max',
+            'stddev',
+            'pop'
+          ]
   )
   const recordTitle = (row: Record<string, unknown>, index: number) => {
     const title = row.node ?? row.nodeReference ?? row.weaponName ?? row.missionType ?? row.id
@@ -353,6 +448,21 @@
 
   .runtime-snapshot-panel :deep(.el-descriptions__content) {
     overflow-wrap: anywhere;
+  }
+
+  .arbitration-pager {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .arbitration-heading,
+  .arbitration-yields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    align-items: center;
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
   }
 
   .runtime-field-records {

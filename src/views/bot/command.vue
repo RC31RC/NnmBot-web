@@ -10,7 +10,13 @@
         <template #left>
           <div>
             <div class="flex flex-wrap items-center gap-2">
-              <h2 class="m-0 text-lg font-medium">命令配置</h2>
+              <h2 class="m-0 text-lg font-medium">{{
+                $t(
+                  commandScope === 'warframe'
+                    ? 'menus.bot.command.warframe'
+                    : 'menus.bot.command.system'
+                )
+              }}</h2>
               <ElTag size="small" type="primary">当前分组 {{ visibleCommands.length }}</ElTag>
               <ElTag size="small" type="info">全部命令 {{ commands.length }}</ElTag>
             </div>
@@ -70,6 +76,12 @@
               <ElTag v-else :type="command.enabled ? 'success' : 'info'">
                 {{ command.enabled ? '启用' : '停用' }}
               </ElTag>
+            </div>
+            <div class="command-card__preferred">
+              <span>首选触发词</span>
+              <strong class="truncate" :title="command.preferredTrigger || command.name">
+                {{ command.preferredTrigger || command.name }}
+              </strong>
             </div>
             <p class="command-card__description">{{ command.description || '暂无说明' }}</p>
             <div class="command-card__fields">
@@ -153,8 +165,8 @@
       class="command-dialog"
     >
       <ElForm v-if="editing" v-loading="dialogLoading" label-position="top" class="command-form">
-        <ElFormItem label="命令">
-          <ElInput v-model="editing.name" />
+        <ElFormItem label="命令名称">
+          <ElInput v-model="editing.name" maxlength="100" />
         </ElFormItem>
         <ElFormItem label="冷却秒数">
           <ElInputNumber v-model="editing.cooldownSeconds" :min="0" :max="86400" />
@@ -178,14 +190,8 @@
                   :value="option.value"
                 />
               </ElSelect>
-              <ElButton
-                circle
-                plain
-                type="danger"
-                aria-label="删除触发词"
-                @click="removeTrigger(index)"
-              >
-                <ArtSvgIcon icon="ri:delete-bin-line" />
+              <ElButton plain type="danger" aria-label="删除触发词" @click="removeTrigger(index)">
+                删除
               </ElButton>
             </div>
             <ElButton plain class="trigger-editor__add" @click="addTrigger">
@@ -194,15 +200,34 @@
             </ElButton>
           </div>
         </ElFormItem>
-        <ElFormItem
-          v-if="editing.supportsLeadingArguments"
-          label="允许前置参数"
-          class="command-form__full"
-        >
+        <ElFormItem label="首选触发词" class="command-form__full">
+          <ElRadioGroup
+            :model-value="selectedOption?.key"
+            class="preferred-options"
+            aria-label="首选触发词"
+            @change="selectPreferred"
+          >
+            <ElRadio
+              v-for="option in preferredOptions"
+              :key="option.key"
+              :value="option.key"
+              border
+            >
+              {{ option.label }}
+            </ElRadio>
+          </ElRadioGroup>
+          <span class="command-form__hint">
+            默认使用命令名称。跨命令操作和主动提醒使用首选词，同一命令翻页沿用本次触发词。
+          </span>
+        </ElFormItem>
+        <ElFormItem label="允许前置参数" class="command-form__full">
           <div class="command-form__switch">
             <ElSwitch v-model="editing.leadingArgumentsEnabled" aria-label="允许前置参数" />
             <span class="command-form__hint">
-              开启后可在命令名和触发词前填写有效参数，两侧都遵循参数边界。保存后自动生效。
+              开启后，命令名和所有触发词都可接收前置参数。参数由命令解析，边界仍生效。
+              <template v-if="editing.matchType === 'EXACT'">
+                精确命令仅允许前置。无参命令可能误触发，建议保持关闭。
+              </template>
             </span>
           </div>
         </ElFormItem>
@@ -254,36 +279,41 @@
             <span class="command-form__hint">发送者须在逻辑群组中已有可用的成员记录</span>
           </div>
         </ElFormItem>
-        <ElDivider content-position="left" class="command-form__full">积分规则</ElDivider>
-        <div class="command-form__full command-form__points">
-          <ElFormItem label="启用扣费">
-            <ElSwitch
-              v-model="commandCost.enabled"
-              @change="enableMemberRecordGate($event === true)"
-            />
-          </ElFormItem>
-          <ElFormItem label="扣除积分">
-            <ElInputNumber
-              v-model="commandCost.costPoints"
-              :min="0"
-              :max="9223372036854775807"
-              :disabled="!commandCost.enabled"
-              controls-position="right"
-            />
-          </ElFormItem>
-          <ElFormItem label="增加积分">
-            <ElSwitch v-model="commandCost.rewardEnabled" />
-          </ElFormItem>
-          <ElFormItem label="奖励数量">
-            <ElInputNumber
-              v-model="commandCost.rewardPoints"
-              :min="0"
-              :max="9223372036854775807"
-              :disabled="!commandCost.rewardEnabled"
-              controls-position="right"
-            />
-          </ElFormItem>
-        </div>
+        <div v-if="editing?.code === 'fencing'" class="command-form__full"
+          >击剑使用金币，道具价格在击剑商店管理。</div
+        >
+        <template v-else>
+          <ElDivider content-position="left" class="command-form__full">积分规则</ElDivider>
+          <div class="command-form__full command-form__points">
+            <ElFormItem label="启用扣费">
+              <ElSwitch
+                v-model="commandCost.enabled"
+                @change="enableMemberRecordGate($event === true)"
+              />
+            </ElFormItem>
+            <ElFormItem label="扣除积分">
+              <ElInputNumber
+                v-model="commandCost.costPoints"
+                :min="0"
+                :max="9223372036854775807"
+                :disabled="!commandCost.enabled"
+                controls-position="right"
+              />
+            </ElFormItem>
+            <ElFormItem label="增加积分">
+              <ElSwitch v-model="commandCost.rewardEnabled" />
+            </ElFormItem>
+            <ElFormItem label="奖励数量">
+              <ElInputNumber
+                v-model="commandCost.rewardPoints"
+                :min="0"
+                :max="9223372036854775807"
+                :disabled="!commandCost.rewardEnabled"
+                controls-position="right"
+              />
+            </ElFormItem>
+          </div>
+        </template>
       </ElForm>
       <template #footer>
         <ElButton @click="dialogVisible = false">取消</ElButton>
@@ -330,6 +360,33 @@
   const commandSearch = ref('')
   const dialogVisible = ref(false)
   const editing = ref<BotCommand>()
+  // 编辑时以行定位别名，重命名后仍指向同一行。保存前才取文本，快速开关沿用原配置。
+  const preferredChoice = ref<string | number>('name')
+  const preferredOptions = computed(() => {
+    const command = editing.value
+    if (!command) return []
+    const name = command.name.trim()
+    const options: { key: string | number; label: string; value: string | null }[] = [
+      { key: 'name', label: name ? '名称 · ' + name : '命令名称', value: null }
+    ]
+    // 同名别名可以单独设置边界，无需再提供重复的首选项。
+    const seen = new Set([name.toLowerCase()])
+    command.triggers.forEach((trigger, index) => {
+      const alias = trigger.name.trim()
+      if (!alias || seen.has(alias.toLowerCase())) return
+      seen.add(alias.toLowerCase())
+      options.push({ key: index, label: alias, value: alias })
+    })
+    return options
+  })
+  const selectedOption = computed(
+    () =>
+      preferredOptions.value.find((option) => option.key === preferredChoice.value) ??
+      preferredOptions.value[0]
+  )
+  const selectPreferred = (key: unknown) => {
+    if (typeof key === 'string' || typeof key === 'number') preferredChoice.value = key
+  }
   const dialogLoading = ref(false)
   const systemRoles = ref<Api.SystemManage.RoleListItem[]>([])
   const assignedSystemRoleIds = ref<number[]>([])
@@ -510,6 +567,13 @@
       }
     },
     {
+      prop: 'preferredTrigger',
+      label: '首选触发词',
+      minWidth: 150,
+      showOverflowTooltip: true,
+      formatter: (row) => row.preferredTrigger || row.name
+    },
+    {
       prop: 'triggers',
       label: '触发词',
       minWidth: 180,
@@ -590,6 +654,9 @@
       ...command,
       triggers: (command.triggers || []).map((trigger) => ({ ...trigger }))
     }
+    preferredChoice.value =
+      preferredOptions.value.find((option) => option.value === command.preferredTrigger)?.key ??
+      'name'
     dialogVisible.value = true
     dialogLoading.value = true
     try {
@@ -645,6 +712,7 @@
     gameCode: command.gameCode,
     description: command.description,
     enabled: command.enabled,
+    preferredTrigger: command.preferredTrigger ?? null,
     triggers: (command.triggers || [])
       .map((trigger) => ({
         name: trigger.name.trim(),
@@ -653,7 +721,7 @@
       .filter((trigger) => trigger.name.length > 0),
     cooldownSeconds: command.cooldownSeconds || 0,
     mentionInvoker: command.mentionInvoker,
-    leadingArgumentsEnabled: command.supportsLeadingArguments && command.leadingArgumentsEnabled,
+    leadingArgumentsEnabled: command.leadingArgumentsEnabled,
     permissionOverride: command.permissionOverride,
     groupRoleRequired: command.groupRoleRequired,
     memberRecordRequired: command.memberRecordRequired
@@ -682,6 +750,10 @@
   // 同名触发词可单独指定命令自身的参数边界。跨实例的最终校验由后端在事务内执行。
   const validateTriggers = (command: BotCommand) => {
     const normalize = (text: string) => text.trim().toLowerCase()
+    if (!command.name.trim()) {
+      ElMessage.warning('请填写命令名称')
+      return false
+    }
     const aliases = command.triggers.map((trigger) => normalize(trigger.name)).filter(Boolean)
     if (new Set(aliases).size !== aliases.length) {
       ElMessage.warning('触发词重复，请检查大小写和首尾空格')
@@ -706,14 +778,18 @@
     saving.value = true
     try {
       // 主配置通过冲突校验后才保存角色与积分，避免触发词被拒绝时改动其他配置。
-      await fetchUpdateBotCommand(editing.value.code, toSaveRequest(editing.value))
+      const request = toSaveRequest(editing.value)
+      request.preferredTrigger = selectedOption.value?.value ?? null
+      await fetchUpdateBotCommand(editing.value.code, request)
       await saveSystemRoles()
-      await fetchUpdateBotCommandCost(editing.value.code, {
-        costPoints: Math.max(0, Number(commandCost.value.costPoints) || 0),
-        enabled: commandCost.value.enabled,
-        rewardPoints: Math.max(0, Number(commandCost.value.rewardPoints) || 0),
-        rewardEnabled: commandCost.value.rewardEnabled
-      })
+      if (editing.value.code !== 'fencing') {
+        await fetchUpdateBotCommandCost(editing.value.code, {
+          costPoints: Math.max(0, Number(commandCost.value.costPoints) || 0),
+          enabled: commandCost.value.enabled,
+          rewardPoints: Math.max(0, Number(commandCost.value.rewardPoints) || 0),
+          rewardEnabled: commandCost.value.rewardEnabled
+        })
+      }
       ElMessage.success('命令配置已更新')
       await loadCommands(true)
       dialogVisible.value = false
@@ -737,6 +813,11 @@
   }
 
   const removeTrigger = (index: number) => {
+    const selected = preferredChoice.value
+    if (typeof selected === 'number') {
+      if (selected === index) preferredChoice.value = 'name'
+      else if (selected > index) preferredChoice.value = selected - 1
+    }
     editing.value?.triggers.splice(index, 1)
   }
 
@@ -919,6 +1000,43 @@
 
     .command-form__points {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .command-card__preferred {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--art-gray-600);
+
+    span {
+      flex-shrink: 0;
+    }
+
+    strong {
+      color: var(--el-color-primary);
+    }
+  }
+
+  .preferred-options {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+
+    :deep(.el-radio) {
+      max-width: 100%;
+      height: auto;
+      min-height: 32px;
+      padding-block: 6px;
+      margin-right: 0;
+    }
+
+    :deep(.el-radio__label) {
+      overflow-wrap: anywhere;
+      white-space: normal;
     }
   }
 

@@ -66,19 +66,29 @@ const commands = Array.from({ length: 48 }, (_, i) => ({
   name: `测试命令 ${i}`,
   gameCode: 'warframe',
   enabled: true,
-  showInHelp: true,
+  matchType: i === 0 ? 'EXACT' : 'PREFIX',
+  leadingArgumentsEnabled: i === 1,
   isNew: false,
   description: '用于验证卡片滚动的模拟命令',
-  triggers: [],
+  preferredTrigger: null,
+  triggers:
+    i === 0
+      ? ['入口甲', '入口乙', 'fixture-0', '测试命令 0'].map((name) => ({
+          name,
+          boundaryPolicy: 'WHITESPACE_REQUIRED'
+        }))
+      : [],
   cooldownSeconds: 0,
   mentionInvoker: false,
   permissionOverride: '',
-  templateId: null
+  systemRoles: [],
+  memberRecordRequired: false,
+  templateScenes: []
 }))
 const menus = [
   {
     name: 'BotFixture',
-    path: '/bot',
+    path: '/commands',
     component: '/index/index',
     meta: { title: '机器人' },
     children: [
@@ -86,7 +96,7 @@ const menus = [
         name: 'BotWarframeCommands',
         path: 'warframe',
         component: '/bot/command',
-        meta: { title: '命令配置' }
+        meta: { title: 'Warframe 命令' }
       }
     ]
   },
@@ -100,7 +110,7 @@ const menus = [
         name: 'OfficialFixture',
         path: 'data',
         component: '/warframe/data',
-        meta: { title: '官方游戏数据' }
+        meta: { title: '官方数据' }
       }
     ]
   }
@@ -187,6 +197,8 @@ try {
     ({ version, buttons }) => {
       const user = {
         isLogin: true,
+        sessionId: 'mock-session',
+        tokenRenewAt: Date.now() + 3600000,
         accessToken: 'mock-only',
         info: { userId: 90001, userName: 'fixture', roles: ['R_SUPER'], buttons }
       }
@@ -208,6 +220,10 @@ try {
     else if (p === '/bot-commands/query') data = commands
     else if (/\/bot-commands\/fixture-\d+\/update$/.test(p)) {
       savedCommand = req.postDataJSON()
+      Object.assign(
+        commands.find((command) => command.code === p.split('/')[2]),
+        savedCommand
+      )
       data = null
     } else if (/\/cost\/query$/.test(p))
       data = { costPoints: 0, enabled: false, rewardPoints: 0, rewardEnabled: false }
@@ -226,8 +242,8 @@ try {
   })
   const page = await context.newPage()
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto(base + '/#/bot/warframe')
-  await page.getByRole('heading', { name: '命令配置', exact: true }).waitFor()
+  await page.goto(base + '/#/commands/warframe')
+  await page.getByRole('heading', { name: 'Warframe 命令', exact: true }).waitFor()
   await page.addStyleTag({
     content:
       '* { transition: none !important; animation: none !important; scroll-behavior: auto !important; }'
@@ -267,16 +283,60 @@ try {
   })
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.locator('.command-card').first().getByRole('button', { name: '编辑' }).click()
-  const dialog = page.getByRole('dialog').filter({ hasText: 'HTML 模板' })
+  const dialog = page.getByRole('dialog', { name: '编辑命令' })
   await dialog.waitFor()
   assert.equal(await dialog.getByText('交互动作', { exact: true }).count(), 0)
   assert.equal(await dialog.getByText('平台与会话覆盖', { exact: true }).count(), 0)
+  const leading = dialog.getByRole('switch', { name: '允许前置参数' })
+  const leadingSwitch = dialog
+    .locator('.el-switch')
+    .filter({ has: page.getByRole('switch', { name: '允许前置参数' }) })
+  const preferred = dialog.getByRole('radiogroup', { name: '首选触发词' })
+  assert.equal(await preferred.getByRole('radio').count(), 4)
+  assert.equal(await preferred.getByRole('radio', { name: /编码/ }).count(), 0)
+  assert.equal(await preferred.getByRole('radio', { name: 'fixture-0' }).count(), 1)
+  assert.equal(await preferred.getByRole('radio', { name: /名称 · 测试命令 0/ }).isChecked(), true)
+  await preferred.getByText('入口乙', { exact: true }).click()
+  await dialog.getByRole('button', { name: '删除触发词' }).first().click()
+  await dialog.locator('.trigger-editor__row input').first().fill('新入口')
+  assert.equal(await preferred.getByRole('radio', { name: '新入口' }).isChecked(), true)
+  assert.equal(await leading.isChecked(), false)
+  await leadingSwitch.click()
   await dialog.getByRole('button', { name: /保存/ }).click()
   await dialog.waitFor({ state: 'hidden' })
   assert.ok(savedCommand)
+  assert.equal(savedCommand.leadingArgumentsEnabled, true)
+  assert.equal(savedCommand.preferredTrigger, '新入口')
+  const firstCard = page.locator('.command-card').first()
+  const flag = firstCard
+    .locator('.el-switch')
+    .filter({ has: page.getByRole('switch', { name: '启用命令' }) })
+  await flag.click()
+  await page.waitForFunction(
+    () => document.querySelector('.command-card .el-switch input')?.checked === false
+  )
+  assert.equal(savedCommand.preferredTrigger, '新入口')
+  assert.equal(savedCommand.enabled, false)
+  await firstCard.getByRole('button', { name: '编辑' }).click()
+  await dialog.waitFor()
+  assert.equal(await preferred.getByRole('radio', { name: '新入口' }).isChecked(), true)
+  await dialog.getByRole('button', { name: '删除触发词' }).first().click()
+  assert.equal(await preferred.getByRole('radio', { name: /名称 · 测试命令 0/ }).isChecked(), true)
+  await dialog.getByRole('button', { name: /保存/ }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(savedCommand.preferredTrigger, null)
+  await page.locator('.command-card').nth(1).getByRole('button', { name: '编辑' }).click()
+  await dialog.waitFor()
+  await preferred.getByText(/名称 · 测试命令 1/).click()
+  assert.equal(await leading.isChecked(), true)
+  await leadingSwitch.click()
+  await dialog.getByRole('button', { name: /保存/ }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(savedCommand.leadingArgumentsEnabled, false)
+  assert.equal(savedCommand.preferredTrigger, null)
   assert.ok(!('presentation' in savedCommand))
   await page.goto(base + '/#/warframe/data')
-  await page.getByRole('heading', { name: '官方游戏数据' }).waitFor()
+  await page.getByRole('heading', { name: '官方数据' }).waitFor()
   await page.getByRole('button', { name: '新增自维护资料' }).click()
   const form = page.getByRole('dialog', { name: '新增自维护资料' })
   await form.locator('.art-form-field').first().waitFor()
@@ -299,7 +359,7 @@ try {
     .getByRole('button', { name: /原始|详情|查看/ })
     .first()
     .click()
-  await page.getByRole('button', { name: '编辑完整资料', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '编辑完整资料', exact: true }).click()
   const full = page.getByRole('dialog', { name: '编辑完整资料', exact: true })
   await full.locator('.official-field__index').first().waitFor()
   assert.equal(await full.locator('.official-field__index').count(), 2)
@@ -349,7 +409,7 @@ try {
   await page.getByText('分类字段缺少中文释义，请更新并重启后端后重试', { exact: true }).waitFor()
   assert.deepEqual(errors, [])
   console.log(
-    'PASS retired menu absent, automatic command presentation, desktop/mobile card scrolling, Chinese form labels and aligned JSON hints, bounded dialogs with visible save actions, server-assigned identity, nested/null round-trip and official override confirmation'
+    'PASS preferred command trigger, retired menu absent, automatic command presentation, desktop/mobile card scrolling, Chinese form labels and aligned JSON hints, bounded dialogs with visible save actions, server-assigned identity, nested/null round-trip and official override confirmation'
   )
 } catch (error) {
   for (const page of browser.contexts().flatMap((c) => c.pages())) {

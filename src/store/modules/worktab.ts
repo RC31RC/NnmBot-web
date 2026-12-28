@@ -40,6 +40,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { router } from '@/router'
+import { IframeRouteManager } from '@/router/core/IframeRouteManager'
 import { LocationQueryRaw, Router } from 'vue-router'
 import { WorkTab } from '@/types'
 import { useCommon } from '@/hooks/core/useCommon'
@@ -441,6 +442,7 @@ export const useWorktabStore = defineStore(
                 path: tab.path,
                 query: (tab.query as LocationQueryRaw) || undefined
               })
+              if (IframeRouteManager.getInstance().isUnavailable(resolved.path)) return false
               // 已下线的地址会命中 404，也需要从历史标签页清理。
               return resolved.matched.length > 0 && resolved.name !== 'Exception404'
             }

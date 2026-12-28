@@ -54,32 +54,25 @@ const normalizePath = (path: string): string => {
   return path.startsWith('/') ? path : `/${path}`
 }
 
-/**
- * 递归获取菜单的第一个有效路径
- * @param menuList 菜单列表
- * @returns 第一个有效路径，如果没有找到则返回空字符串
- */
-export const getFirstMenuPath = (menuList: AppRouteRecord[]): string => {
-  if (!Array.isArray(menuList) || menuList.length === 0) {
-    return ''
-  }
+// 仅沿授权且可见的分支取页面，空目录、隐藏详情不能充当首页或快捷入口。
+export function getMenuPages(menu: AppRouteRecord[]): AppRouteRecord[] {
+  return menu.flatMap((item) => {
+    if (!isNavigableMenuItem(item)) return []
+    return item.children?.length ? getMenuPages(item.children) : [item]
+  })
+}
 
-  for (const menuItem of menuList) {
-    if (!isNavigableMenuItem(menuItem)) {
-      continue
-    }
+export function getFirstMenuPath(menu: AppRouteRecord[]): string {
+  const page = getMenuPages(menu)[0]
+  return page ? normalizePath(page.path) : ''
+}
 
-    // 如果有子菜单，优先查找子菜单
-    if (menuItem.children?.length) {
-      const childPath = getFirstMenuPath(menuItem.children)
-      if (childPath) {
-        return childPath
-      }
-    }
-
-    // 返回当前菜单项的标准化路径
-    return normalizePath(menuItem.path!)
-  }
-
-  return ''
+/** 首页按实际授权选择，不以写死的角色名推断页面权限。 */
+export function getHomeMenuPath(menu: AppRouteRecord[]): string {
+  const pages = getMenuPages(menu)
+  const home =
+    pages.find((page) => page.name === 'SystemPerformance') ??
+    pages.find((page) => page.name === 'BotInstanceManagement') ??
+    pages[0]
+  return home ? normalizePath(home.path) : ''
 }

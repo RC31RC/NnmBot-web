@@ -77,42 +77,15 @@ export const systemRoutes: AppRouteRecord = {
       }
     },
     {
-      path: 'audit',
-      name: 'OperationLog',
-      component: '/system/audit',
-      meta: {
-        title: 'menus.system.audit',
-        icon: 'ri:file-list-3-line',
-        keepAlive: true,
-        roles: ['R_SUPER'],
-        authList: [{ title: '查看操作审计', authMark: 'system:audit:view' }]
-      }
-    },
-    {
-      path: 'session',
-      name: 'OnlineSession',
-      component: '/system/session',
-      meta: {
-        title: 'menus.system.session',
-        icon: 'ri:computer-line',
-        keepAlive: true,
-        roles: ['R_SUPER'],
-        authList: [
-          { title: '查看在线会话', authMark: 'system:session:view' },
-          { title: '强制会话下线', authMark: 'system:session:kickout' }
-        ]
-      }
-    },
-    {
       path: 'notifications',
       name: 'AdminNoticePublisher',
       component: '/system/notifications',
       meta: {
-        title: '发布管理通知',
+        title: 'menus.system.notifications',
         icon: 'ri:notification-3-line',
         keepAlive: true,
         roles: ['R_SUPER'],
-        authList: [{ title: '发布管理通知', authMark: 'system:notification:publish' }]
+        authList: [{ title: 'menus.system.notifications', authMark: 'system:notification:publish' }]
       }
     }
   ]

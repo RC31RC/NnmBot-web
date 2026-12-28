@@ -35,7 +35,7 @@ const fastEnterConfig: FastEnterConfig = {
       routeName: 'BotGroupManagement'
     },
     {
-      name: '世界状态',
+      name: '动态数据',
       description: '查看 Warframe 动态排期',
       icon: 'ri:earth-line',
       iconColor: '#7A7FFF',
@@ -46,11 +46,11 @@ const fastEnterConfig: FastEnterConfig = {
   ],
   quickLinks: [
     { name: '个人中心', enabled: true, order: 1, routeName: 'UserCenter' },
-    { name: '用户管理', enabled: true, order: 2, routeName: 'User' },
-    { name: '角色管理', enabled: true, order: 3, routeName: 'Role' },
-    { name: '系统命令', enabled: true, order: 4, routeName: 'BotSystemCommands' },
-    { name: '模板管理', enabled: true, order: 5, routeName: 'BotTemplateManagement' },
-    { name: '官方数据', enabled: true, order: 6, routeName: 'WarframeData' }
+    { name: '系统命令', enabled: true, order: 2, routeName: 'BotSystemCommands' },
+    { name: 'Warframe 命令', enabled: true, order: 3, routeName: 'BotWarframeCommands' },
+    { name: '消息模板', enabled: true, order: 4, routeName: 'BotTemplateManagement' },
+    { name: '官方数据', enabled: true, order: 5, routeName: 'WarframeData' },
+    { name: '社区数据', enabled: true, order: 6, routeName: 'WarframeCommunityData' }
   ]
 }
 

@@ -31,8 +31,9 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { AppRouteRecord } from '@/types/router'
-import { getFirstMenuPath } from '@/utils'
+import { getHomeMenuPath } from '@/utils'
 import { HOME_PAGE_PATH } from '@/router'
+import { userCenterRoute } from '@/router/modules/system'
 
 /**
  * 菜单状态管理
@@ -54,7 +55,8 @@ export const useMenuStore = defineStore('menuStore', () => {
    */
   const setMenuList = (list: AppRouteRecord[]) => {
     menuList.value = list
-    setHomePath(HOME_PAGE_PATH || getFirstMenuPath(list))
+    // 已注册菜单只有隐藏页时，仍可落到本人资料。登出清空菜单时不保留首页。
+    setHomePath(list.length ? HOME_PAGE_PATH || getHomeMenuPath(list) || userCenterRoute.path : '')
   }
 
   /**

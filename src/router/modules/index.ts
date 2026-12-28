@@ -11,18 +11,18 @@ import { safeguardRoutes } from './safeguard'
 import { nestedMenuRoutes } from './nested'
 import { helpRoutes } from './help'
 import { botRoutes } from './bot'
+import { commandRoutes } from './commands'
 import { warframeRoutes } from './warframe'
-import { externalAppRoutes } from './external-apps'
 
 /**
  * 导出所有模块化路由
  */
 export const routeModules: AppRouteRecord[] = [
   dashboardRoutes,
-  systemRoutes,
-  ...externalAppRoutes,
   botRoutes,
+  commandRoutes,
   warframeRoutes,
+  systemRoutes,
   templateRoutes,
   widgetsRoutes,
   examplesRoutes,

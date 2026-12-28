@@ -8,6 +8,7 @@
  */
 
 import type { AppRouteRecord } from '@/types/router'
+import { isIframe } from '@/utils/navigation/route'
 
 export class IframeRouteManager {
   private static instance: IframeRouteManager
@@ -45,6 +46,11 @@ export class IframeRouteManager {
     return this.iframeRoutes.find((route) => route.path === path)
   }
 
+  /** 通用 iframe 路由会匹配已下线的路径，只有当前菜单已注册的地址才能打开。 */
+  isUnavailable(path: string): boolean {
+    return isIframe(path) && !this.findByPath(path)
+  }
+
   /**
    * 清空所有 iframe 路由
    */
@@ -58,6 +64,8 @@ export class IframeRouteManager {
   save(): void {
     if (this.iframeRoutes.length > 0) {
       sessionStorage.setItem('iframeRoutes', JSON.stringify(this.iframeRoutes))
+    } else {
+      sessionStorage.removeItem('iframeRoutes')
     }
   }
 

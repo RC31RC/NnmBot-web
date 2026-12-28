@@ -1,14 +1,16 @@
 <template>
   <ElTable :data="rows" border max-height="540" class="w-full" empty-text="当前没有符合条件的数据">
-    <ElTableColumn
-      v-for="column in visibleColumns"
-      :key="column"
-      :label="labelForWorldData(column)"
-      min-width="150"
-      show-overflow-tooltip
-    >
-      <template #default="{ row }">{{ formatWorldData(row[column]).slice(0, 180) }}</template>
-    </ElTableColumn>
+    <slot name="columns">
+      <ElTableColumn
+        v-for="column in visibleColumns"
+        :key="column"
+        :label="labelForWorldData(column)"
+        min-width="150"
+        show-overflow-tooltip
+      >
+        <template #default="{ row }">{{ formatWorldData(row[column]).slice(0, 180) }}</template>
+      </ElTableColumn>
+    </slot>
     <ElTableColumn label="操作" width="90" fixed="right">
       <template #default="{ row }"
         ><ElButton link type="primary" @click="selected = row">详情</ElButton></template

@@ -34,7 +34,7 @@
                 @click="$router.push('/bot-management/notification')"
               >
                 <ArtSvgIcon icon="ri:edit-box-line" class="mr-1" />
-                编辑组合通知
+                编辑群组通知
               </ElButton>
             </div>
             <div class="group-view-controls">
@@ -352,13 +352,15 @@
       title="添加机器人绑定"
       :width="viewportWidth <= 544 ? 'calc(100vw - 24px)' : '520px'"
     >
-      <ElForm v-if="bindForm" label-width="100px">
+      <ElForm v-if="bindingGroup" label-width="100px">
         <ElFormItem label="逻辑群组">
           <span class="font-medium">{{ bindingGroup?.name }}</span>
         </ElFormItem>
         <ElFormItem label="机器人实例">
           <ElSelect
-            v-model="bindForm.botInstanceId"
+            v-model="selectedInstanceId"
+            :loading="loadingBindings"
+            :disabled="loadingBindings || saving || !availableInstances.length"
             class="w-full"
             placeholder="选择机器人实例"
             no-data-text="暂无可绑定的实例"
@@ -366,7 +368,7 @@
             <ElOption
               v-for="instance in availableInstances"
               :key="instance.id"
-              :label="`${instance.displayName} · ${platformLabel(instance.platform)}`"
+              :label="`${instance.displayName} · ${platformLabel(instance.platform)} · ${instance.botAccountId}`"
               :value="instance.id"
             />
           </ElSelect>
@@ -382,8 +384,8 @@
           class="mb-4"
         />
         <ElAlert
-          v-if="!availableInstances.length"
-          title="请先在群组编辑中登记真实群聊，或检查对应实例是否已绑定。"
+          v-if="!loadingBindings && !availableInstances.length"
+          :title="bindingHint"
           type="info"
           :closable="false"
           class="mb-4"
@@ -566,7 +568,8 @@
   const themes = ref<Api.BotManage.BotTemplateTheme[]>([])
   const groupDialogVisible = ref(false)
   const bindingGroup = ref<BotGroup>()
-  const bindForm = ref<Api.BotManage.BotGroupBotSaveRequest>()
+  const selectedInstanceId = ref<number>()
+  const loadingBindings = ref(false)
   const bindDialogVisible = ref(false)
   const memberGroup = ref<BotGroup>()
   const members = ref<BotGroupMember[]>([])
@@ -635,7 +638,14 @@
     )
   )
   const bindInstance = computed(() =>
-    availableInstances.value.find((instance) => instance.id === bindForm.value?.botInstanceId)
+    availableInstances.value.find((instance) => instance.id === selectedInstanceId.value)
+  )
+  const bindingHint = computed(() =>
+    !bindingGroup.value?.oneBotGroupId
+      ? '请先编辑群组，填写真实 QQ 群号。'
+      : instances.value.length
+        ? '当前没有可添加的实例。已绑定的实例不能重复添加，每个群只能绑定一个 QQ 官方机器人。'
+        : '请先在机器人实例页面添加机器人。'
   )
   const platformLabel = (platform: Platform) => (platform === 'QQ_OFFICIAL' ? 'QQ 官方' : 'OneBot')
 
@@ -775,11 +785,28 @@
     }
   }
 
-  const openBind = (group: BotGroup) => {
+  const openBind = async (group: BotGroup) => {
+    if (loadingBindings.value) return
     bindingGroup.value = group
-    const first = availableInstances.value[0]
-    bindForm.value = { botInstanceId: first?.id || 0, enabled: true }
+    selectedInstanceId.value = undefined
     bindDialogVisible.value = true
+    loadingBindings.value = true
+    try {
+      // 页面由 KeepAlive 保留，打开弹窗时以最新的实例和群绑定共同计算候选。
+      await loadGroups(true)
+      bindingGroup.value = groups.value.find((item) => item.id === group.id)
+      if (!bindingGroup.value) {
+        bindDialogVisible.value = false
+        ElMessage.warning('该群组已不存在，请重新选择')
+        return
+      }
+      selectedInstanceId.value = availableInstances.value[0]?.id
+    } catch {
+      // 刷新失败时不能继续提交缓存的实例，错误提示由请求层统一处理。
+      bindDialogVisible.value = false
+    } finally {
+      loadingBindings.value = false
+    }
   }
 
   const confirmPlacement = async (preview: Api.BotManage.BotGroupBindingPreview) => {
@@ -830,10 +857,13 @@
   }
 
   const saveBinding = async () => {
-    if (!bindingGroup.value || !bindForm.value || !bindInstance.value) return
+    if (saving.value || loadingBindings.value || !bindingGroup.value || !bindInstance.value) return
     saving.value = true
     try {
-      const saved = await saveGroupBinding(bindingGroup.value.id, bindForm.value)
+      const saved = await saveGroupBinding(bindingGroup.value.id, {
+        botInstanceId: bindInstance.value.id,
+        enabled: true
+      })
       if (!saved) return
       bindDialogVisible.value = false
       ElMessage.success('机器人已绑定')

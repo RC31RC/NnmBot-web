@@ -18,6 +18,7 @@
 import { computed } from 'vue'
 import appConfig from '@/config'
 import { useRouter } from 'vue-router'
+import { formatMenuTitle, getMenuPages } from '@/utils'
 import { useMenuStore } from '@/store/modules/menu'
 import type { FastEnterApplication, FastEnterBaseItem, FastEnterQuickLink } from '@/types/config'
 
@@ -27,29 +28,30 @@ export function useFastEnter() {
 
   const router = useRouter()
   const menuStore = useMenuStore()
-  const available = (entry: FastEnterBaseItem) =>
-    entry.enabled !== false &&
-    (entry.routeName
-      ? menuStore.menuList.length > 0 && router.hasRoute(entry.routeName)
-      : !!entry.link)
-
-  // 获取启用的应用列表（按排序权重排序）
-  const enabledApplications = computed<FastEnterApplication[]>(() => {
-    if (!fastEnterConfig.value?.applications) return []
-
-    return fastEnterConfig.value.applications
-      .filter(available)
+  // 路由表还会注册隐藏的详情页。快捷入口只取当前菜单可见的页面，个人中心始终允许本人访问。
+  const pages = computed(
+    () => new Map(getMenuPages(menuStore.menuList).map((page) => [page.name, page]))
+  )
+  const visibleEntries = <T extends FastEnterBaseItem>(entries: T[] = []): T[] =>
+    entries
+      .flatMap((entry) => {
+        if (entry.enabled === false) return []
+        const name = entry.routeName
+        if (!name) return entry.link ? [entry] : []
+        if (!menuStore.menuList.length || !router.hasRoute(name)) return []
+        const page = pages.value.get(name)
+        if (!page && name !== 'UserCenter') return []
+        const title = page?.meta.title ?? 'menus.system.userCenter'
+        return [{ ...entry, name: formatMenuTitle(title) || entry.name }]
+      })
       .sort((a, b) => (a.order || 0) - (b.order || 0))
-  })
 
-  // 获取启用的快速链接（按排序权重排序）
-  const enabledQuickLinks = computed<FastEnterQuickLink[]>(() => {
-    if (!fastEnterConfig.value?.quickLinks) return []
-
-    return fastEnterConfig.value.quickLinks
-      .filter(available)
-      .sort((a, b) => (a.order || 0) - (b.order || 0))
-  })
+  const enabledApplications = computed<FastEnterApplication[]>(() =>
+    visibleEntries(fastEnterConfig.value?.applications)
+  )
+  const enabledQuickLinks = computed<FastEnterQuickLink[]>(() =>
+    visibleEntries(fastEnterConfig.value?.quickLinks)
+  )
 
   // 获取最小显示宽度
   const minWidth = computed(() => {

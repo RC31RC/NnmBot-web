@@ -3,13 +3,24 @@ import request, { ADMIN_API_PREFIX } from '@/utils/http'
 export type CommunityDataset =
   | 'alias'
   | 'term'
-  | 'arbitration_essence'
   | 'riven_alias'
   | 'riven_splice'
   | 'reference_mapping'
   | 'descendia_reward'
 export type CommunityValue = Record<string, string | number | boolean | null>
+/** 由 Java 解析入口下发，新增作用域时不再同步维护前端字典。 */
+export interface MappingScopeVO {
+  code: string
+  label: string
+  category: string
+  sourceHint: string
+  targetHint: string
+  multiple: boolean
+  sources: string[]
+}
+
 export interface CommunityDatasetVO {
+  mappingScopes: MappingScopeVO[]
   code: CommunityDataset
   label: string
   description: string
@@ -17,6 +28,7 @@ export interface CommunityDatasetVO {
   editable: boolean
 }
 export interface CommunityQuery {
+  mappingScope?: string
   keyword?: string
   current?: number
   size?: number
@@ -122,22 +134,6 @@ export interface CommunityRivenAttributeVO {
 }
 export const getCommunityRivenAttributes = () =>
   request.post<CommunityRivenAttributeVO[]>({ url: `${base}/riven-attributes/query`, data: {} })
-
-export interface CommunityArbitrationNodeVO {
-  nodeKey: string
-  nodeName: string
-  systemName: string | null
-}
-export const getCommunityArbitrationNodes = () =>
-  request.post<CommunityArbitrationNodeVO[]>({ url: `${base}/arbitration-nodes/query`, data: {} })
-
-export interface CommunityArbitrationGradeVO {
-  code: string
-  label: string
-  stars: number
-}
-export const getCommunityArbitrationGrades = () =>
-  request.post<CommunityArbitrationGradeVO[]>({ url: `${base}/arbitration-grades/query`, data: {} })
 
 export type CircuitTrack = 'NORMAL' | 'HARD'
 export interface CircuitChoiceVO {

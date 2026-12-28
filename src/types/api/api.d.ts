@@ -367,9 +367,9 @@ declare namespace Api {
       matchType: 'EXACT' | 'PREFIX'
       enabled: boolean
       triggers: BotCommandTrigger[]
+      preferredTrigger: string | null
       cooldownSeconds: number
       mentionInvoker: boolean
-      supportsLeadingArguments: boolean
       leadingArgumentsEnabled: boolean
       permissionOverride: string
       systemRoles: { id: number; name: string | null; enabled: boolean }[]
@@ -386,6 +386,7 @@ declare namespace Api {
       description?: string
       enabled: boolean
       triggers: BotCommandTrigger[]
+      preferredTrigger: string | null
       cooldownSeconds: number
       mentionInvoker: boolean
       leadingArgumentsEnabled: boolean
@@ -514,6 +515,7 @@ declare namespace Api {
       displayName: string
       platform: BotPlatform
       enabled: boolean
+      canMentionAll: boolean
       replyPriority: number
       runtimeStatus?: RuntimeStatus
       runtimeStatusChangedAt?: string
@@ -559,6 +561,7 @@ declare namespace Api {
     }
 
     interface BotGroupNotificationRequest {
+      mentionAll: boolean
       submissionId: string
       scheduledAt: string | null
       groupIds: number[]

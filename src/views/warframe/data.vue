@@ -10,7 +10,7 @@
       >
         <template #left>
           <div>
-            <h2 class="m-0 text-lg font-medium">官方游戏数据</h2>
+            <h2 class="m-0 text-lg font-medium">官方数据</h2>
           </div>
         </template>
         <template #right>

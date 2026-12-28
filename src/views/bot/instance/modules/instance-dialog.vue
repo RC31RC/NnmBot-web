@@ -59,7 +59,7 @@
             :step="1"
             controls-position="right"
           />
-          <span class="ml-2 text-sm text-g-600">秒</span>
+          <span class="ml-2 text-sm text-g-600">秒，连接失败后持续重试，点击“停止”可取消</span>
         </ElFormItem>
       </template>
 

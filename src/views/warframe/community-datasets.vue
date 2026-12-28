@@ -30,6 +30,29 @@
             />
           </ElSelect>
         </ElFormItem>
+        <ElFormItem v-if="dataset === 'reference_mapping'" label="映射类型">
+          <ElSelect
+            v-model="scopeFilter"
+            clearable
+            filterable
+            style="width: 220px"
+            placeholder="全部类型"
+            @change="search"
+          >
+            <ElOptionGroup
+              v-for="group in mappingGroups"
+              :key="group.category"
+              :label="group.category"
+            >
+              <ElOption
+                v-for="rule in group.options"
+                :key="rule.code"
+                :value="rule.code"
+                :label="rule.label"
+              />
+            </ElOptionGroup>
+          </ElSelect>
+        </ElFormItem>
         <ElFormItem label="关键词"
           ><ElInput v-model="keyword" clearable @keyup.enter="search"
         /></ElFormItem>
@@ -76,7 +99,8 @@
               fields.map((field) => ({
                 key: field.key,
                 label: field.label,
-                value: renderValue(row.value[field.key])
+                value:
+                  field.key === 'mappingScope' ? scopeLabel(row) : renderValue(row.value[field.key])
               }))
             "
             :footer="formatDateTime(row.updatedAt)"
@@ -177,53 +201,7 @@
       <ElForm label-width="120px">
         <ElFormItem v-for="field in fields" :key="field.key" :label="field.label">
           <ElSelect
-            v-if="dataset === 'arbitration_essence' && field.key === 'nodeKey'"
-            v-model="form.nodeKey"
-            filterable
-            clearable
-            :loading="arbitrationOptionsLoading"
-            :disabled="arbitrationOptionsLoading || Boolean(recordKey)"
-            class="w-full"
-            placeholder="选择官方星图节点"
-            @change="updateArbitrationNodeName"
-          >
-            <ElOption
-              v-for="option in arbitrationNodeOptions"
-              :key="option.nodeKey"
-              :value="option.nodeKey"
-              :label="`${option.nodeName} ${option.systemName ?? ''} ${option.nodeKey}`"
-            >
-              <span>{{ option.nodeName }}</span>
-              <span class="ml-2 text-xs text-g-500"
-                >{{ option.systemName }} · {{ option.nodeKey }}</span
-              >
-            </ElOption>
-          </ElSelect>
-          <ElInput
-            v-else-if="dataset === 'arbitration_essence' && field.key === 'systemName'"
-            :model-value="String(form.systemName ?? '')"
-            readonly
-            placeholder="选择节点后自动填入"
-          />
-          <div
-            v-else-if="dataset === 'arbitration_essence' && field.key === 'efficiencyGrade'"
-            class="flex flex-wrap items-center gap-x-3"
-          >
-            <ElRate
-              v-if="arbitrationGradeOptions.length > 0"
-              v-model="arbitrationGradeStars"
-              :max="arbitrationGradeOptions.length"
-              :allow-half="false"
-              :texts="arbitrationGradeLabels"
-              :disabled="arbitrationOptionsLoading"
-              clearable
-              show-text
-              aria-label="仲裁效率等级"
-            />
-            <span v-if="arbitrationGradeStars === 0" class="text-sm text-g-600">未评级</span>
-          </div>
-          <ElSelect
-            v-else-if="dataset === `riven_alias` && field.key === `attributeCode`"
+            v-if="dataset === `riven_alias` && field.key === `attributeCode`"
             v-model="selectedAttributes"
             multiple
             filterable
@@ -279,15 +257,45 @@
           <ElSelect
             v-else-if="field.key === 'mappingScope'"
             :model-value="String(form.mappingScope ?? '')"
-            @update:model-value="form.mappingScope = $event"
+            filterable
+            :disabled="Boolean(recordKey)"
+            @change="changeScope"
+          >
+            <ElOptionGroup
+              v-for="group in mappingGroups"
+              :key="group.category"
+              :label="group.category"
+            >
+              <ElOption
+                v-for="rule in group.options"
+                :key="rule.code"
+                :value="rule.code"
+                :label="rule.label"
+              />
+            </ElOptionGroup>
+          </ElSelect>
+          <ElSelect
+            v-else-if="field.key === 'sourceKey' && selectedRule?.sources.length"
+            v-model="form.sourceKey"
+            :disabled="Boolean(recordKey)"
+            :placeholder="selectedRule.sourceHint"
           >
             <ElOption
-              v-for="[code, name] in Object.entries(mappingScopes)"
-              :key="code"
-              :value="code"
-              :label="name"
+              v-for="source in selectedRule.sources"
+              :key="source"
+              :value="source"
+              :label="source"
             />
           </ElSelect>
+          <ElInput
+            v-else-if="field.key === 'sourceKey' || field.key === 'targetKey'"
+            :model-value="String(form[field.key] ?? '')"
+            :disabled="!selectedRule || (field.key === 'sourceKey' && Boolean(recordKey))"
+            :placeholder="
+              field.key === 'sourceKey' ? selectedRule?.sourceHint : selectedRule?.targetHint
+            "
+            @update:model-value="form[field.key] = $event"
+          />
           <ElSwitch
             v-else-if="field.key === 'guaranteed'"
             :model-value="form.guaranteed === true"
@@ -301,32 +309,38 @@
             :disabled="field.key === 'floorNumber' && Boolean(recordKey)"
             :precision="0"
           />
-          <ElInputNumber
-            v-else-if="field.key === 'essenceAmount'"
-            v-model="form[field.key]"
-            :min="0"
-            :precision="0"
-          />
           <ElInput
             v-else
             :model-value="String(form[field.key] ?? '')"
             @update:model-value="form[field.key] = $event"
           />
         </ElFormItem>
+        <ElFormItem v-if="selectedRule?.multiple" label="候选序号">
+          <ElInputNumber
+            v-model="candidateSlot"
+            :min="1"
+            :max="99"
+            :precision="0"
+            :disabled="Boolean(recordKey)"
+          />
+        </ElFormItem>
       </ElForm>
+      <ElAlert
+        v-if="selectedRule"
+        :closable="false"
+        type="info"
+        :title="
+          selectedRule.category +
+          ' · ' +
+          (selectedRule.multiple
+            ? '不同序号对应不同候选，编辑已有序号可替换目标'
+            : '同一原值只允许一个目标')
+        "
+        :description="selectedRule.sourceHint + ' → ' + selectedRule.targetHint"
+      />
       <p v-if="dataset === 'riven_alias'" class="text-sm text-g-600"
         >请选择一至三个已采纳的官方属性，单属性别名与组合都会用于紫卡查询。</p
       >
-      <ElAlert
-        v-if="
-          dataset === 'arbitration_essence' &&
-          !arbitrationOptionsLoading &&
-          arbitrationNodeOptions.length === 0
-        "
-        title="官方星图节点资料尚未采纳，暂时无法选择仲裁节点。"
-        type="warning"
-        :closable="false"
-      />
       <ElAlert
         v-if="dataset === `riven_alias` && !attributesLoading && attributeOptions.length === 0"
         title="暂无官方裂罅属性，请先在官方数据中拉取并采纳裂罅属性定义。"
@@ -452,8 +466,6 @@
   import {
     getCommunityDatasets,
     getCommunityRivenAttributes,
-    getCommunityArbitrationNodes,
-    getCommunityArbitrationGrades,
     queryCommunity,
     previewCommunity,
     uploadCommunity,
@@ -466,8 +478,6 @@
   } from '@/api/warframe-community'
   import type {
     CommunityRivenAttributeVO,
-    CommunityArbitrationNodeVO,
-    CommunityArbitrationGradeVO,
     CommunityDataset,
     CommunityDatasetVO,
     CommunityRecordVO,
@@ -504,9 +514,6 @@
   const pendingVisible = ref(false)
   const pendingPreviews = ref<CommunityPendingPreviewVO[]>([])
   const attributeOptions = ref<CommunityRivenAttributeVO[]>([])
-  const arbitrationNodeOptions = ref<CommunityArbitrationNodeVO[]>([])
-  const arbitrationGradeOptions = ref<CommunityArbitrationGradeVO[]>([])
-  const arbitrationOptionsLoading = ref(false)
   const selectedAttributes = ref<string[]>([])
   const attributesLoading = ref(false)
   const validAttributeSelection = computed(
@@ -519,39 +526,25 @@
   )
   const recordKey = ref('')
   const form = reactive<CommunityValue>({})
-  const arbitrationGradeLabels = computed(() =>
-    arbitrationGradeOptions.value.map((grade) => grade.label)
-  )
-  const arbitrationGradeStars = computed({
-    get: () =>
-      arbitrationGradeOptions.value.find((grade) => grade.code === form.efficiencyGrade)?.stars ??
-      0,
-    set: (stars: number) => {
-      form.efficiencyGrade =
-        arbitrationGradeOptions.value.find((grade) => grade.stars === stars)?.code ?? null
-    }
-  })
   const preview = ref<CommunityPreviewPageVO>()
   const selected = ref(new Set<string>())
   const fileInput = ref<HTMLInputElement>()
-  const mappingScopes: Record<string, string> = {
-    'mission-type': '入侵任务类型',
-    circuit: '灵化轮换物品',
-    'bounty-pool': '赏金奖励池',
-    'bounty-difficulty': '赏金等级与声望',
-    'worldstate-image': '世界状态配图',
-    'item-icon': '物品图标补充',
-    'worldstate-reward': '奖励物品身份',
-    'vault-clear-pool': '隔离库完成奖励组',
-    archimedea: '科研显示补充',
-    bounty_stage: '赏金阶段显示补充',
-    bounty_ally: '赏金友军显示补充',
-    sortie_modifier: '突击条件显示补充',
-    isolation_vault_phase: '隔离库阶段显示补充',
-    'riven-stat-type': '紫卡数值类别（市场 slug → MOD 类别）',
-    'riven-attribute-tag': '紫卡官方词条标签',
-    'twitch-drop': 'Twitch 掉宝活动与奖励译名',
-    'riven-wfsim': 'WFSim 词条编码'
+  const scopeFilter = ref<string>()
+  const candidateSlot = ref<number>()
+  const rules = computed(() => activeDataset.value?.mappingScopes ?? [])
+  const mappingGroups = computed(() =>
+    [...new Set(rules.value.map((rule) => rule.category))].map((category) => ({
+      category,
+      options: rules.value.filter((rule) => rule.category === category)
+    }))
+  )
+  const selectedRule = computed(() => rules.value.find((rule) => rule.code === form.mappingScope))
+  const changeScope = (code: string) => {
+    form.mappingScope = code
+    const sources = selectedRule.value?.sources ?? []
+    form.sourceKey = sources.length === 1 ? sources[0] : ''
+    form.targetKey = ''
+    candidateSlot.value = undefined
   }
   const definitions: Record<CommunityDataset, { key: string; label: string }[]> = {
     alias: [
@@ -562,12 +555,6 @@
       { key: 'termGroup', label: '分组' },
       { key: 'chineseText', label: '玩家称呼' },
       { key: 'englishText', label: 'Wiki 页名' }
-    ],
-    arbitration_essence: [
-      { key: 'nodeKey', label: '节点键名' },
-      { key: 'systemName', label: '星球名称' },
-      { key: 'essenceAmount', label: '每小时预估精华' },
-      { key: 'efficiencyGrade', label: '效率等级' }
     ],
     riven_alias: [
       { key: 'attributeCode', label: '官方裂罅属性' },
@@ -610,10 +597,14 @@
     if (typeof value === 'boolean') return value ? '是' : '否'
     return typeof value === 'object' ? JSON.stringify(value) : String(value)
   }
+  const scopeLabel = (row: CommunityRecordVO) => {
+    const code = String(row.value.mappingScope)
+    const rule = rules.value.find((item) => item.code === code)
+    return rule?.multiple ? `${rule.label} #${row.key.slice(-2)}` : (rule?.label ?? code)
+  }
   const communityTitle = (row: CommunityRecordVO) => {
     const value = row.value
-    if (dataset.value === 'reference_mapping')
-      return `${mappingScopes[String(value.mappingScope)] ?? value.mappingScope} · ${value.sourceKey}`
+    if (dataset.value === 'reference_mapping') return `${scopeLabel(row)} · ${value.sourceKey}`
     if (dataset.value === 'riven_splice')
       return `${value.firstAttribute} + ${value.secondAttribute} → ${value.resultAttribute}`
     if (dataset.value === 'descendia_reward') return `第 ${value.floorNumber} 层 · ${value.label}`
@@ -622,11 +613,9 @@
         ? value.aliasName
         : dataset.value === 'term'
           ? value.englishText || value.chineseText
-          : dataset.value === 'arbitration_essence'
-            ? value.nodeName || value.nodeKey
-            : dataset.value === 'riven_alias'
-              ? value.aliasName || value.attributeCode
-              : value.label
+          : dataset.value === 'riven_alias'
+            ? value.aliasName || value.attributeCode
+            : value.label
     return title == null ? (activeDataset.value?.label ?? '社区资料') : String(title)
   }
   const formatDateTime = (value?: string) => {
@@ -643,9 +632,7 @@
       minWidth: 180,
       showOverflowTooltip: true,
       formatter: (row: CommunityRecordVO) =>
-        field.key === 'mappingScope'
-          ? (mappingScopes[String(row.value[field.key])] ?? renderValue(row.value[field.key]))
-          : renderValue(row.value[field.key])
+        field.key === 'mappingScope' ? scopeLabel(row) : renderValue(row.value[field.key])
     })),
     {
       prop: 'updatedAt',
@@ -677,6 +664,7 @@
     try {
       const page = await queryCommunity(dataset.value, {
         keyword: keyword.value,
+        mappingScope: dataset.value === 'reference_mapping' ? scopeFilter.value : undefined,
         current: current.value,
         size: size.value
       })
@@ -700,6 +688,7 @@
     return loadRecords()
   }
   const resetSearch = () => {
+    scopeFilter.value = undefined
     keyword.value = ''
     return search()
   }
@@ -707,6 +696,7 @@
     columnChecks.value = buildColumns()
     preview.value = undefined
     selected.value.clear()
+    scopeFilter.value = undefined
     keyword.value = ''
     await reloadDatasets()
     await search()
@@ -722,6 +712,10 @@
           : null
     })
     recordKey.value = row?.key ?? ''
+    if (!row && dataset.value === 'reference_mapping' && scopeFilter.value)
+      changeScope(scopeFilter.value)
+    candidateSlot.value =
+      row && selectedRule.value?.multiple ? Number(row.key.slice(-2)) : undefined
     if (!row && dataset.value === 'term') {
       form.termGroup = 'wiki'
     }
@@ -747,25 +741,6 @@
         attributesLoading.value = false
       }
     }
-    if (dataset.value === 'arbitration_essence') {
-      arbitrationOptionsLoading.value = true
-      try {
-        const [nodes, grades] = await Promise.all([
-          getCommunityArbitrationNodes(),
-          getCommunityArbitrationGrades()
-        ])
-        arbitrationNodeOptions.value = nodes
-        arbitrationGradeOptions.value = [...grades].sort((left, right) => left.stars - right.stars)
-        updateArbitrationNodeName(String(form.nodeKey ?? ''))
-      } finally {
-        arbitrationOptionsLoading.value = false
-      }
-    }
-  }
-  const updateArbitrationNodeName = (nodeKey: string | number) => {
-    const node = arbitrationNodeOptions.value.find((item) => item.nodeKey === String(nodeKey))
-    form.nodeName = node?.nodeName ?? null
-    form.systemName = node?.systemName ?? null
   }
   const loadPending = async () => {
     const entries = await getPendingCommunityPreviews()
@@ -818,10 +793,24 @@
       }
       form.attributeCode = [...selectedAttributes.value].sort().join('+')
     }
+    let key = recordKey.value
+    if (dataset.value === 'reference_mapping') {
+      if (!selectedRule.value || !form.sourceKey || !form.targetKey) {
+        ElMessage.warning('请选择映射类型并填写原值与目标')
+        return
+      }
+      if (selectedRule.value.multiple && !key) {
+        if (!candidateSlot.value) {
+          ElMessage.warning('请填写候选序号')
+          return
+        }
+        key = `${selectedRule.value.code}:${form.sourceKey}:${String(candidateSlot.value).padStart(2, '0')}`
+      }
+    }
     showPreview(
       await previewCommunity(dataset.value, {
         ...form,
-        ...(recordKey.value ? { key: recordKey.value } : {})
+        ...(key ? { key } : {})
       })
     )
     editorVisible.value = false

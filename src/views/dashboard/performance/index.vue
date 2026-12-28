@@ -65,20 +65,26 @@
         <article
           v-for="(tile, i) in sample ? tiles : overview"
           :key="tile.name"
-          class="art-card-sm panel tile"
+          class="art-card panel tile"
+          :style="{ '--metric-color': accents[i].color }"
         >
-          <div class="tile-label">
-            <span>{{ tile.name }}</span>
-            <div class="metric-icon" :style="{ color: accents[i].color }">
-              <ArtSvgIcon :icon="accents[i].icon" />
+          <div class="tile-body">
+            <div class="tile-label">
+              <span class="metric-icon"
+                ><ElIcon><component :is="accents[i].icon" /></ElIcon
+              ></span>
+              {{ tile.name }}
             </div>
+            <strong>{{ tile.value }}</strong>
           </div>
-          <strong>{{ tile.value }}</strong>
           <ElProgress
+            v-if="tile.ratio != null"
+            type="circle"
+            :width="62"
             :percentage="tile.ratio"
-            :show-text="false"
-            :stroke-width="5"
+            :stroke-width="6"
             :color="tile.ratio >= 90 ? 'var(--el-color-danger)' : accents[i].color"
+            :aria-label="tile.name + '使用率'"
           />
           <p>{{ tile.note }}</p>
         </article>
@@ -95,7 +101,7 @@
       <ElEmpty v-else description="当前没有可用的实例快照" />
     </template>
     <template v-if="cluster && !selected">
-      <article class="art-card-sm panel">
+      <article class="art-card panel">
         <h3
           >实例对比 <small>查询时间 {{ time(cluster.sampledAt) }}</small></h3
         >
@@ -138,7 +144,7 @@
         </ElTable>
       </article>
       <section class="pair">
-        <article class="art-card-sm panel">
+        <article class="art-card panel">
           <h3>命令与投递 <small>各实例自启动以来累计</small></h3>
           <ElTable
             :data="comparison"
@@ -154,7 +160,7 @@
             <ElTableColumn prop="deliveryFailed" label="投递失败" align="right" min-width="82" />
           </ElTable>
         </article>
-        <article class="art-card-sm panel">
+        <article class="art-card panel">
           <h3
             >集群负载 <small>{{ nodes.length }} 个实例</small></h3
           >
@@ -177,7 +183,7 @@
     </template>
     <template v-if="sample">
       <section class="pair">
-        <article class="art-card-sm panel">
+        <article class="art-card panel">
           <h3>命令链路 <small>毫秒</small></h3>
           <p>次数与均值从启动累计，分位值取近 5 分钟。各阶段可重叠。</p>
           <ElTable :data="sample.stages" size="small" empty-text="尚无命令样本" max-height="425">
@@ -200,7 +206,7 @@
             </ElTableColumn>
           </ElTable>
         </article>
-        <article class="art-card-sm panel">
+        <article class="art-card panel">
           <h3>消息与投递 <small>累计</small></h3>
           <dl>
             <template v-for="line in messageLines" :key="line[0]">
@@ -230,7 +236,7 @@
         </article>
       </section>
       <section class="pair">
-        <article class="art-card-sm panel">
+        <article class="art-card panel">
           <h3>本地缓存与请求合并</h3>
           <p
             >成图权重 {{ memory('nnm.image.weight') }} / {{ memory('nnm.image.budget') }} · 合并成图
@@ -251,7 +257,7 @@
           </ElTable>
           <p>市场只合并在途请求。QQ 素材按账号及会话隔离。</p>
         </article>
-        <article class="art-card-sm panel">
+        <article class="art-card panel">
           <h3>执行器</h3>
           <dl>
             <dt>已预留 / 消息预算</dt
@@ -263,8 +269,12 @@
             ><dd>{{ pair('nnm.render.active', 'nnm.render.workers') }}</dd>
           </dl>
           <ElTable :data="sample.pools" size="small" empty-text="暂无执行器读数">
-            <ElTableColumn label="线程池" min-width="116">
-              <template #default="{ row }">{{ labels[row.name] || row.name }}</template>
+            <ElTableColumn label="线程池" min-width="140">
+              <template #default="{ row }">
+                <ElTooltip :content="row.name" :disabled="!labels[row.name]" placement="top">
+                  <span>{{ labels[row.name] || row.name }}</span>
+                </ElTooltip>
+              </template>
             </ElTableColumn>
             <ElTableColumn label="活跃 / 上限" min-width="94" align="right">
               <template #default="{ row }">{{ row.active }} / {{ row.workers }}</template>
@@ -275,7 +285,7 @@
           </ElTable>
         </article>
       </section>
-      <article class="art-card-sm panel">
+      <article class="art-card panel">
         <h3>外部 HTTP 请求 <small>公共客户端累计</small></h3>
         <p
           >失败包含限流。赏金补充超时 {{ count('bounty.timeout') }} 次，入侵补充超时
@@ -306,14 +316,15 @@
     shallowRef,
     watch
   } from 'vue'
+  import { Cpu, Histogram, Coin, Tickets } from '@element-plus/icons-vue'
   import { fetchPerformance, type PerformanceCluster } from '@/api/performance'
   import PerformanceCharts from './modules/performance-charts.vue'
   defineOptions({ name: 'SystemPerformance' })
   const accents = [
-    { icon: 'ri:cpu-line', color: 'var(--el-color-primary)' },
-    { icon: 'ri:ram-line', color: '#11b59b' },
-    { icon: 'ri:database-2-line', color: '#946fee' },
-    { icon: 'ri:stack-line', color: '#eb9631' }
+    { icon: Cpu, color: 'var(--el-color-primary)' },
+    { icon: Histogram, color: '#11b59b' },
+    { icon: Coin, color: '#946fee' },
+    { icon: Tickets, color: '#eb9631' }
   ]
   const cluster = shallowRef<PerformanceCluster>()
   const selected = ref<string>()
@@ -390,6 +401,7 @@
     'send.ONEBOT': 'OneBot 发送',
     'prepare.QQ_OFFICIAL': 'QQ 准备',
     'send.QQ_OFFICIAL': 'QQ 发送',
+    qqMediaPartExecutor: 'QQ 媒体分片上传',
     qqMediaLoad: 'QQ 素材上传',
     qqMediaReuse: 'QQ 素材复用耗时',
     qqMediaInspect: 'QQ 文件摘要',
@@ -452,6 +464,9 @@
       }
     })
   )
+  // 只有分子和上限都可用时才画占用环，缺少采样时不把未知状态显示成 0%。
+  const usage = (value?: number, capacity?: number) =>
+    value != null && capacity != null && capacity > 0 ? percent(value, capacity) : undefined
   const overview = computed(() => {
     const hottest = comparison.value
       .filter((row) => row.cpu != null)
@@ -462,31 +477,25 @@
       {
         name: '最高进程 CPU',
         value: hottest ? percent(hottest.cpu) + '%' : '—',
-        ratio: percent(hottest?.cpu),
+        ratio: usage(hottest?.cpu, 1),
         note: hottest?.instance ?? '暂无读数'
       },
       {
         name: '集群堆内存',
         value: used == null ? '—' : (used / 1048576).toFixed(1) + ' MiB',
-        ratio: percent(Number(used), Number(max)),
+        ratio: usage(used, max),
         note: max == null ? '最大堆未知' : '最大堆 ' + (max / 1048576).toFixed(1) + ' MiB'
       },
       {
         name: '数据库连接',
         value: totals('hikaricp.connections.active', 'hikaricp.connections.max'),
-        ratio: percent(
-          Number(total('hikaricp.connections.active')),
-          Number(total('hikaricp.connections.max'))
-        ),
+        ratio: usage(total('hikaricp.connections.active'), total('hikaricp.connections.max')),
         note: '等待连接 ' + (total('hikaricp.connections.pending') ?? '—')
       },
       {
         name: '命令排队',
         value: totals('nnm.command.ingress.queued', 'ingress.capacity'),
-        ratio: percent(
-          Number(total('nnm.command.ingress.queued')),
-          Number(total('ingress.capacity'))
-        ),
+        ratio: usage(total('nnm.command.ingress.queued'), total('ingress.capacity')),
         note: '派发中 ' + (total('nnm.command.ingress.dispatching') ?? '—')
       }
     ]
@@ -500,22 +509,19 @@
     {
       name: '进程 CPU',
       value: r('process.cpu.usage') == null ? '—' : percent(Number(r('process.cpu.usage'))) + '%',
-      ratio: percent(Number(r('process.cpu.usage'))),
+      ratio: usage(r('process.cpu.usage'), 1),
       note: read('cpu.cores') + ' 核 · ' + read('platform.threads') + ' 个平台线程'
     },
     {
       name: 'JVM 堆内存',
       value: memory('heap.used'),
-      ratio: percent(Number(r('heap.used')), Number(r('heap.max'))),
+      ratio: usage(r('heap.used'), r('heap.max')),
       note: '最大堆 ' + memory('heap.max')
     },
     {
       name: '数据库连接',
       value: pair('hikaricp.connections.active', 'hikaricp.connections.max'),
-      ratio: percent(
-        Number(r('hikaricp.connections.active')),
-        Number(r('hikaricp.connections.max'))
-      ),
+      ratio: usage(r('hikaricp.connections.active'), r('hikaricp.connections.max')),
       note:
         '等待 ' +
         read('hikaricp.connections.pending') +
@@ -526,7 +532,7 @@
     {
       name: '命令排队',
       value: pair('nnm.command.ingress.queued', 'ingress.capacity'),
-      ratio: percent(Number(r('nnm.command.ingress.queued')), Number(r('ingress.capacity'))),
+      ratio: usage(r('nnm.command.ingress.queued'), r('ingress.capacity')),
       note:
         '派发中 ' +
         read('nnm.command.ingress.dispatching') +
@@ -623,7 +629,7 @@
 
     p,
     small,
-    .tile-label > span {
+    .tile-label {
       font-size: 13px;
       font-weight: 400;
       color: var(--el-text-color-secondary);
@@ -647,35 +653,52 @@
       gap: 16px;
     }
 
+    .tile {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px 8px;
+      align-items: center;
+
+      strong {
+        display: block;
+        margin-top: 8px;
+        font-size: clamp(19px, 1.53vw, 26px);
+        font-weight: 600;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+      }
+
+      p {
+        grid-column: 1 / -1;
+        margin: 0;
+      }
+
+      :deep(.el-progress__text) {
+        font-size: 13px !important;
+        font-weight: 600;
+      }
+    }
+
     .tile-label {
       display: flex;
+      gap: 8px;
       align-items: center;
-      justify-content: space-between;
     }
 
     .metric-icon {
       display: grid;
+      flex: none;
       place-items: center;
-      width: 36px;
-      height: 36px;
-      font-size: 19px;
+      width: 30px;
+      height: 30px;
+      font-size: 17px;
+      color: var(--metric-color);
       background: color-mix(in srgb, currentcolor 11%, transparent);
-      border-radius: 11px;
-    }
-
-    .tile p {
-      margin-bottom: 0;
+      border-radius: 9px;
     }
 
     .kpis {
       grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
-    strong {
-      display: block;
-      margin: 2px 0 14px;
-      font-size: clamp(21px, 1.8vw, 28px);
-      font-weight: 600;
     }
 
     .rate :deep(.el-progress) {

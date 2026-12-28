@@ -298,7 +298,8 @@
       "title": "内嵌页面"
     },
     "dashboard": {
-      "title": "仪表盘",
+      "performance": "性能监控",
+      "title": "运行中心",
       "console": "工作台",
       "analysis": "分析页",
       "ecommerce": "电子商务"
@@ -364,6 +365,7 @@
       }
     },
     "system": {
+      "notifications": "后台通知",
       "title": "系统管理",
       "user": "用户管理",
       "role": "角色管理",
@@ -382,27 +384,28 @@
     },
     "bot": {
       "title": "机器人管理",
-      "instance": "实例管理",
+      "instance": "机器人实例",
       "command": {
-        "title": "命令管理",
+        "fencing": "击剑道具",
+        "title": "命令与功能",
         "system": "系统命令",
         "status": "状态",
         "help": "帮助",
         "warframe": "Warframe 命令",
-        "template": "模板管理"
+        "template": "消息模板"
       },
-      "capability": "实例能力管理",
+      "capability": "实例能力",
       "group": "群组管理",
-      "notification": "通知编辑",
+      "notification": "群组通知",
       "cluster": "集群管理"
     },
     "warframe": {
       "title": "Warframe",
       "alias": "物品别名",
-      "data": "游戏数据",
-      "worldState": "世界数据",
+      "data": "官方数据",
+      "worldState": "动态数据",
       "community": "社区数据",
-      "forum": "论坛",
+      "forum": "论坛管理",
       "forumArticles": "文章管理",
       "forumDetail": "论坛文章详情",
       "forumPublish": "新增论坛文章"

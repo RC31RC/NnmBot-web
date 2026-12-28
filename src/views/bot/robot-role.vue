@@ -9,9 +9,9 @@
       >
         <template #left>
           <div>
-            <h2 class="m-0 text-lg font-medium">实例能力管理</h2>
+            <h2 class="m-0 text-lg font-medium">实例能力</h2>
             <p class="m-0 mt-1 text-sm text-g-600">
-              创建能力角色并配置命令集合，实例与角色的关联在实例管理中完成
+              所有命令均需授权。请先选择命令，再到机器人实例中绑定角色。多个启用角色的命令合并生效。
             </p>
           </div>
         </template>
@@ -170,14 +170,12 @@
               v-for="command in commands"
               :key="command.code"
               :label="
-                builtInSystemCommands.includes(command.code)
-                  ? `${command.name}（内置）`
-                  : command.code === 'bind'
-                    ? `${command.name}（仅 QQ 官方群聊）`
-                    : `${command.name}（${command.code}）`
+                command.code === 'bind'
+                  ? `${command.name}（仅 QQ 官方群聊）`
+                  : `${command.name}（${command.code}）`
               "
               :value="command.code"
-              :disabled="!command.enabled || builtInSystemCommands.includes(command.code)"
+              :disabled="!command.enabled && !form.commandCodes.includes(command.code)"
             />
           </ElSelect>
         </ElFormItem>
@@ -228,7 +226,6 @@
   const visible = ref(false)
   const editing = ref<Role>()
   const form = ref<Form>()
-  const builtInSystemCommands = ['status', 'help', 'sign-in']
 
   const { columnChecks, columns } = useTableColumns<Role>(() => [
     { prop: 'name', label: '名称', minWidth: 160 },
@@ -338,7 +335,7 @@
       name: '',
       description: '',
       enabled: true,
-      commandCodes: [...builtInSystemCommands]
+      commandCodes: []
     }
     visible.value = true
   }
@@ -349,9 +346,7 @@
       name: role.name,
       description: role.description,
       enabled: role.enabled,
-      commandCodes: [
-        ...new Set([...builtInSystemCommands, ...role.commands.map((command) => command.code)])
-      ]
+      commandCodes: role.commands.map((command) => command.code)
     }
     visible.value = true
   }
@@ -364,9 +359,7 @@
         name: role.name,
         description: role.description,
         enabled,
-        commandCodes: [
-          ...new Set([...builtInSystemCommands, ...role.commands.map((command) => command.code)])
-        ]
+        commandCodes: role.commands.map((command) => command.code)
       })
       role.enabled = enabled
       ElMessage.success('能力角色已更新')

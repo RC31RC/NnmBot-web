@@ -18,6 +18,9 @@ const version = fs
   .match(/VITE_VERSION\s*=\s*([^\s]+)/)[1]
   .replace(/['"]/g, '')
 const buttons = [
+  'bot:group:view',
+  'bot:group:update',
+  'bot:instance:view',
   'bot:notification:send',
   'bot:notification:preview',
   'bot:notification:upload',
@@ -27,21 +30,35 @@ const buttons = [
 const menus = [
   {
     name: 'BotUiTest',
-    path: '/bot',
+    path: '/bot-management',
     component: '/index/index',
     meta: { title: '机器人测试', icon: 'ri:robot-line' },
     children: [
       {
+        name: 'BotGroupManagement',
+        path: 'group',
+        component: '/bot/group',
+        meta: { title: '群组管理' }
+      },
+      {
         name: 'BotNotificationEditor',
         path: 'notification',
         component: '/bot/notification',
-        meta: { title: '组合通知' }
-      },
+        meta: { title: '群组通知' }
+      }
+    ]
+  },
+  {
+    name: 'BotCommandManagement',
+    path: '/commands',
+    component: '/index/index',
+    meta: { title: '命令与功能' },
+    children: [
       {
         name: 'BotTemplateManagement',
         path: 'template',
         component: '/bot/template',
-        meta: { title: '模板管理' }
+        meta: { title: '消息模板' }
       }
     ]
   }
@@ -70,6 +87,8 @@ const command = {
       ({ version, buttons }) => {
         const user = {
           isLogin: true,
+          sessionId: 'mock-session',
+          tokenRenewAt: Date.now() + 3600000,
           accessToken: 'mock-ui-only',
           info: { userId: 90001, userName: 'ui-test', roles: ['R_SUPER'], buttons, email: '' }
         }
@@ -80,6 +99,10 @@ const command = {
       { version, buttons }
     )
     let jobs = []
+    let instanceQueries = 0
+    let bound = false
+    const official = { id: 2, displayName: '官方', platform: 'QQ_OFFICIAL', botAccountId: '222' }
+    const oneBot = { id: 3, displayName: '新实例', platform: 'ONEBOT', botAccountId: '333' }
     let submitted
     let cancelled = false
     let resourceSequence = 0
@@ -114,9 +137,28 @@ const command = {
         deletedResources.push(path.split('/').at(-2))
         data = null
       } else if (path === '/menus/query') data = menus
-      else if (path === '/bot-groups/query')
+      else if (path === '/bot-instances/query')
+        data = ++instanceQueries === 1 ? [official] : [official, oneBot]
+      else if (path === '/bot-groups/1/bots/preview' || path === '/bot-groups/1/bots') {
+        assert.equal(request.postDataJSON().botInstanceId, oneBot.id)
+        if (path.endsWith('/preview')) data = { requiresConfirmation: false, moves: [] }
+        else bound = true
+      } else if (path === '/bot-groups/query')
         data = [
-          { id: 1, name: '测试群', enabled: true, bots: [{ enabled: true, scopeType: 'GROUP' }] }
+          {
+            id: 1,
+            name: '测试群',
+            enabled: true,
+            memberCount: 1,
+            oneBotGroupId: '10001',
+            bots: (bound ? [official, oneBot] : [official]).map((bot) => ({
+              ...bot,
+              enabled: true,
+              botInstanceId: bot.id,
+              replyPriority: 100,
+              canMentionAll: bot === oneBot
+            }))
+          }
         ]
       else if (path === '/bot-groups/notifications/preview')
         data = [
@@ -129,7 +171,13 @@ const command = {
             feasible: true,
             reason: '',
             messages: [
-              { logicalMessage: 0, part: 0, blocks: ['TEXT'], text: '测试通知', actions: [] }
+              {
+                logicalMessage: 0,
+                part: 0,
+                blocks: request.postDataJSON().mentionAll ? ['MENTION_ALL', 'TEXT'] : ['TEXT'],
+                text: '测试通知',
+                actions: []
+              }
             ]
           }
         ]
@@ -153,15 +201,39 @@ const command = {
         jobs[0].status = 'CANCELLED'
         data = jobs[0]
       } else if (path === '/bot-commands/query') data = [command]
-      else if (path === '/bot-templates/query') data = []
+      else if (path === '/bot-templates/query')
+        data = [{ theme: { id: 1, name: '测试主题', defaultTheme: true }, templates: [] }]
       await route.fulfill({ json: { code: 200, message: 'ok', data } })
     })
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
-    await page.goto(baseUrl + '/#/bot/notification')
+    await page.goto(baseUrl + '/#/bot-management/group')
+    await page.locator('.group-panel-title').first().click()
+    const bind = page.getByRole('button', { name: '绑定机器人' })
+    await bind.click()
+    const dialog = page.getByRole('dialog', { name: '添加机器人绑定' })
+    await dialog.getByText('新实例 · OneBot · 333', { exact: true }).waitFor({ timeout: 5000 })
+    await dialog.getByRole('button', { name: '绑定', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.ok(bound)
+    await bind.click()
+    await dialog.getByText(/当前没有可添加的实例/).waitFor()
+    assert.equal(await dialog.getByText('0', { exact: true }).count(), 0)
+    assert.ok(await dialog.getByRole('button', { name: '绑定', exact: true }).isDisabled())
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await page.getByRole('button', { name: '文字通知', exact: true }).click()
+    const quick = page.getByRole('dialog', { name: '发送群组通知' })
+    await quick.getByText('@全体成员', { exact: true }).click()
+    await quick.getByPlaceholder('请输入要发送的文字通知').fill('测试内容')
+    await quick.getByText('全选当前可发送群组').click()
+    await quick.getByRole('button', { name: '发送通知' }).click()
+    await page.getByRole('button', { name: '确认提醒全体' }).waitFor()
+    await page.getByRole('button', { name: '继续编辑' }).click()
+    await quick.getByRole('button', { name: '取消' }).click()
+    await page.goto(baseUrl + '/#/bot-management/notification')
     await page
-      .getByRole('heading', { name: '组合通知', exact: true })
+      .getByRole('heading', { name: '群组通知', exact: true })
       .waitFor({ timeout: 12000 })
       .catch(async (error) => {
         console.log(
@@ -207,10 +279,20 @@ const command = {
         })
         throw error
       })
+    const everyone = page.getByRole('checkbox', { name: '@全体成员' })
+    assert.ok(!(await everyone.isChecked()))
+    await page.getByText('@全体成员', { exact: true }).click()
+    await page.locator('.preview-message').waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '预览投递方案' }).click()
+    await page
+      .locator('.preview-message')
+      .getByText(/@全体成员/)
+      .waitFor()
     await page.getByRole('button', { name: '发送通知', exact: true }).click()
-    await page.getByRole('button', { name: '确认发送', exact: true }).click()
+    await page.getByRole('button', { name: '确认提醒全体', exact: true }).click()
     await page.getByText('等待提交', { exact: true }).waitFor()
     assert.ok(submitted)
+    assert.equal(submitted.mentionAll, true)
     assert.equal(Date.parse(submitted.scheduledAt), Math.floor(when.getTime() / 1000) * 1000)
     assert.deepEqual(submitted.groupIds, [1])
     assert.equal(submitted.content.messages[0].blocks[0].text, '定时通知内容')
@@ -237,6 +319,8 @@ const command = {
     })
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.getByRole('button', { name: '新建通知' }).click()
+    await page.getByPlaceholder('通知文字', { exact: true }).waitFor()
+    assert.ok(!(await everyone.isChecked()))
     await page
       .locator('input[type="file"]')
       .first()
@@ -256,7 +340,8 @@ const command = {
       .click()
     await page.waitForFunction(() => document.body.innerText.includes('添加逻辑消息'))
     assert.deepEqual(deletedResources, ['draft-image-1', 'draft-image-2'])
-    await page.goto(baseUrl + '/#/bot/template')
+    await page.goto(baseUrl + '/#/commands/template')
+    await page.getByRole('button', { name: '展开测试主题' }).click()
     await page
       .getByRole('button', { name: '新增模板' })
       .click({ timeout: 8000 })
@@ -272,7 +357,9 @@ const command = {
     for (const label of ['HTML 内容'])
       await page.locator('.el-dialog .el-form-item').filter({ hasText: label }).first().waitFor()
     await page.waitForFunction(() => {
-      const dialog = document.querySelector('.el-dialog')
+      const dialog = document
+        .querySelector('.el-dialog:last-of-type .el-form')
+        ?.closest('.el-dialog')
       return (
         dialog &&
         getComputedStyle(dialog).opacity === '1' &&

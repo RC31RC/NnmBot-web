@@ -11,17 +11,6 @@ export const warframeRoutes: AppRouteRecord = {
   },
   children: [
     {
-      path: 'data',
-      name: 'WarframeData',
-      component: '/warframe/data',
-      meta: {
-        title: 'menus.warframe.data',
-        icon: 'ri:database-2-line',
-        keepAlive: true,
-        roles: ['R_SUPER', 'R_ADMIN']
-      }
-    },
-    {
       path: 'world-state',
       name: 'WarframeWorldState',
       component: '/warframe/world-state',
@@ -33,8 +22,19 @@ export const warframeRoutes: AppRouteRecord = {
       }
     },
     {
+      path: 'data',
+      name: 'WarframeData',
+      component: '/warframe/data',
+      meta: {
+        title: 'menus.warframe.data',
+        icon: 'ri:database-2-line',
+        keepAlive: true,
+        roles: ['R_SUPER', 'R_ADMIN']
+      }
+    },
+    {
       path: 'community',
-      name: 'WarframeCommunity',
+      name: 'WarframeCommunityData',
       component: '/warframe/community-datasets',
       meta: {
         title: 'menus.warframe.community',

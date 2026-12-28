@@ -8,9 +8,11 @@
           <div class="mt-1.5 flex-c gap-1">
             <div
               class="h-2 w-2 rounded-full"
-              :class="isOnline ? 'bg-success/100' : 'bg-danger/100'"
+              :class="canChat ? 'bg-success/100' : 'bg-danger/100'"
             ></div>
-            <span class="text-xs text-g-600">{{ isOnline ? '在线' : '离线' }}</span>
+            <span class="text-xs text-g-600">{{
+              sending ? '正在处理…' : canChat ? '使用群身份' : '未获命令权限'
+            }}</span>
           </div>
         </div>
         <div>
@@ -47,7 +49,7 @@
                 </div>
                 <div
                   :class="[
-                    'rounded-md px-3.5 py-2.5 text-sm leading-[1.4] text-g-900',
+                    'whitespace-pre-wrap break-words rounded-md px-3.5 py-2.5 text-sm leading-[1.4] text-g-900',
                     message.isMe ? 'message-right bg-theme/15' : 'message-left bg-g-300/50'
                   ]"
                   >{{ message.content }}</div
@@ -63,15 +65,24 @@
             v-model="messageText"
             type="textarea"
             :rows="3"
-            placeholder="输入消息"
+            placeholder="输入问题，Enter 发送，Shift + Enter 换行"
+            :maxlength="1500"
+            :disabled="!canChat"
             resize="none"
-            @keyup.enter.prevent="sendMessage"
+            @keydown.enter.exact="onEnter"
           >
             <template #append>
               <div class="flex gap-2 py-2">
                 <ElButton :icon="Paperclip" circle plain />
                 <ElButton :icon="Picture" circle plain />
-                <ElButton type="primary" @click="sendMessage" v-ripple>发送</ElButton>
+                <ElButton
+                  type="primary"
+                  :loading="sending"
+                  :disabled="!canChat"
+                  @click="sendMessage"
+                  v-ripple
+                  >发送</ElButton
+                >
               </div>
             </template>
           </ElInput>
@@ -80,7 +91,15 @@
               <ArtSvgIcon icon="ri:image-line" class="mr-5 c-p text-g-600 text-lg" />
               <ArtSvgIcon icon="ri:emotion-happy-line" class="mr-5 c-p text-g-600 text-lg" />
             </div>
-            <ElButton type="primary" @click="sendMessage" v-ripple class="min-w-20">发送</ElButton>
+            <ElButton
+              type="primary"
+              :loading="sending"
+              :disabled="!canChat"
+              @click="sendMessage"
+              v-ripple
+              class="min-w-20"
+              >发送</ElButton
+            >
           </div>
         </div>
       </div>
@@ -90,6 +109,8 @@
 
 <script setup lang="ts">
   import { Picture, Paperclip, Close } from '@element-plus/icons-vue'
+  import { chatWithAgent } from '@/api/nnm-agent'
+  import { useAuth } from '@/hooks/core/useAuth'
   import { mittBus } from '@/utils/sys'
   import meAvatar from '@/assets/images/avatar/avatar5.webp'
   import aiAvatar from '@/assets/images/avatar/avatar10.webp'
@@ -110,7 +131,10 @@
   const MOBILE_BREAKPOINT = 640
   const SCROLL_DELAY = 100
   const BOT_NAME = 'Art Bot'
-  const USER_NAME = 'Ricky'
+  const USER_NAME = '我'
+  const { hasAuth } = useAuth()
+  const sending = ref(false)
+  const canChat = computed(() => hasAuth('bot:command:view'))
 
   // 响应式布局
   const { width } = useWindowSize()
@@ -118,14 +142,13 @@
 
   // 组件状态
   const isDrawerVisible = ref(false)
-  const isOnline = ref(true)
 
   // 消息相关状态
   const messageText = ref('')
   const messageId = ref(10)
   const messageContainer = ref<HTMLElement | null>(null)
 
-  // 初始化聊天消息数据
+  // 保留原主题演示会话供样式预览。
   const initializeMessages = (): ChatMessage[] => [
     {
       id: 1,
@@ -201,7 +224,14 @@
     }
   ]
 
-  const messages = ref<ChatMessage[]>(initializeMessages())
+  const messages = ref<ChatMessage[]>([
+    {
+      ...initializeMessages()[0],
+      time: '',
+      content:
+        '先在目标群发送「nnm 连接后台」，并使用已配置同一 QQ 号的账号。查询按原命令扣分，修改订阅需再次确认。每次请写完整问题。'
+    }
+  ])
 
   // 工具函数
   const formatCurrentTime = (): string => {
@@ -222,9 +252,15 @@
   }
 
   // 消息处理方法
-  const sendMessage = (): void => {
+  const onEnter = (event: Event | KeyboardEvent) => {
+    if (!(event instanceof KeyboardEvent) || event.isComposing) return
+    event.preventDefault()
+    void sendMessage()
+  }
+
+  const sendMessage = async () => {
     const text = messageText.value.trim()
-    if (!text) return
+    if (!text || sending.value || !canChat.value) return
 
     const newMessage: ChatMessage = {
       id: messageId.value++,
@@ -237,6 +273,24 @@
 
     messages.value.push(newMessage)
     messageText.value = ''
+    sending.value = true
+    scrollToBottom()
+    let content: string
+    try {
+      content = (await chatWithAgent(text)).answer
+    } catch {
+      content = '未收到回答。已执行的命令可能已结算，请先检查积分或订阅结果。'
+    } finally {
+      sending.value = false
+    }
+    messages.value.push({
+      id: messageId.value++,
+      sender: BOT_NAME,
+      content,
+      time: formatCurrentTime(),
+      isMe: false,
+      avatar: aiAvatar
+    })
     scrollToBottom()
   }
 

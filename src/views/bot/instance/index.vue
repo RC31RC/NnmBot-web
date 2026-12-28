@@ -196,7 +196,7 @@
       </ElCheckboxGroup>
       <ElEmpty
         v-if="!capabilityLoading && roles.length === 0"
-        description="请先在实例能力管理中创建角色"
+        description="请先在实例能力中创建角色"
       />
       <template #footer>
         <ElButton @click="capabilityVisible = false">取消</ElButton>
@@ -296,8 +296,14 @@
   const platformTagType = (platform: BotInstance['platform']): StatusTagType =>
     platform === 'QQ_OFFICIAL' ? 'success' : 'primary'
 
+  // 握手异常不会取消 OneBot 的定时重连，必须保留停止入口。START_FAILED 则尚未建立任务。
+  const isOneBotRetrying = (row: BotInstance) =>
+    row.platform === 'ONEBOT' && row.runtimeStatus === 'ERROR'
+
   const runtimeMeta = (row: BotInstance) =>
-    statusMeta[row.runtimeStatus] || { label: row.runtimeStatus, type: 'info' as StatusTagType }
+    isOneBotRetrying(row)
+      ? { label: '异常重连中', type: 'warning' as const }
+      : statusMeta[row.runtimeStatus] || { label: row.runtimeStatus, type: 'info' as StatusTagType }
 
   const connectionMain = (row: BotInstance) =>
     row.platform === 'ONEBOT' ? row.connectionUrl : row.apiBaseUrl
@@ -316,6 +322,7 @@
   }
 
   const isRunning = (row: BotInstance) =>
+    isOneBotRetrying(row) ||
     ['STOPPING', 'DISCONNECTED', 'CONNECTING', 'CONNECTED'].includes(row.runtimeStatus)
 
   const isOperating = (row: BotInstance) => Boolean(operatingActions.value[row.instanceId])
@@ -447,7 +454,7 @@
     {
       prop: 'runtimeStatus',
       label: '运行状态',
-      width: 105,
+      width: 125,
       formatter: (row) => {
         const meta = runtimeMeta(row)
         const tag = h(ElTag, { type: meta.type }, () => meta.label)
@@ -600,7 +607,7 @@
     capabilityLoading.value = true
     selectedRoleIds.value = []
     try {
-      // 角色可能刚刚在实例能力管理中创建，打开弹窗时读取最新列表。
+      // 角色可能刚刚在实例能力中创建，打开弹窗时读取最新列表。
       roles.value = await fetchGetBotRobotRoleList()
       selectedRoleIds.value = rolesForInstance(instance.id).map((role) => role.id)
     } finally {
@@ -679,7 +686,14 @@
     if (pending.action === 'stop') {
       ElMessage.success('实例已停止')
     } else if (event.status === 'ERROR' || event.status === 'START_FAILED') {
-      ElMessage.warning('实例已进入异常状态，请检查最近错误')
+      ElMessage.warning(
+        event.status === 'ERROR' &&
+          instances.value.some(
+            (row) => row.instanceId === event.instanceId && row.platform === 'ONEBOT'
+          )
+          ? '连接异常，将持续重试。可点击“停止”取消重连。'
+          : '实例已进入异常状态，请检查最近错误'
+      )
     } else {
       ElMessage.success('实例已进入运行状态')
     }

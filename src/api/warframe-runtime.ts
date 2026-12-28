@@ -26,12 +26,23 @@ export interface RuntimeSnapshotVO {
   notice?: string
   entries: RuntimePage<Record<string, unknown>>
 }
-export interface ArbitrationManagementVO extends RuntimeSnapshotVO {
+interface ScheduleManagementVO extends RuntimeSnapshotVO {
   rangeFrom?: string
   rangeUntil?: string
 }
+export interface ArbitrationManagementVO extends ScheduleManagementVO {
+  rating?: {
+    from: string
+    through: string
+    publishedAt: string
+    samples: number
+    sampledNodes: number
+    ratedNodes: number
+    stale: boolean
+  } | null
+}
 export type KuvaMissionManagementVO = RuntimeSnapshotVO
-export type SteelIncursionManagementVO = ArbitrationManagementVO
+export type SteelIncursionManagementVO = ScheduleManagementVO
 export interface RivenWeeklyManagementVO extends RuntimeSnapshotVO {
   platform: string
 }

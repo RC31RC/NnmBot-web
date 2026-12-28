@@ -68,7 +68,7 @@
           />
         </template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="90" fixed="right">
+      <ElTableColumn v-if="hasAuth('bot:group:update')" label="操作" width="90" fixed="right">
         <template #default="{ row }">
           <ElButton
             v-auth="'bot:group:update'"
@@ -82,6 +82,9 @@
         </template>
       </ElTableColumn>
     </ElTable>
+    <ElText v-if="hasAuth('bot:group:update')" type="info" size="small">
+      关闭「发送通知」会保留订阅。删除后，成员需要重新订阅。
+    </ElText>
     <template #footer><ElButton @click="visible = false">关闭</ElButton></template>
   </ElDialog>
 </template>
@@ -217,10 +220,17 @@
     const memberId = props.member?.id
     if (!visible.value || !groupId || !memberId || busy.value) return
     const sequence = loadSequence
+    const topic = topics.value.find((item) => item.type === row.watchType)?.label || row.watchType
     try {
-      await ElMessageBox.confirm('确定删除这条订阅？', '删除订阅', {
-        type: 'warning'
-      })
+      await ElMessageBox.confirm(
+        `确定删除该成员的「${topic} · ${displayCondition(row)}」订阅？`,
+        '删除订阅',
+        {
+          type: 'warning',
+          confirmButtonText: '删除',
+          cancelButtonText: '取消'
+        }
+      )
     } catch {
       return
     }

@@ -3,7 +3,7 @@
     <section class="editor-section">
       <div class="editor-toolbar">
         <div>
-          <h2 class="m-0 text-lg font-medium">组合通知</h2>
+          <h2 class="m-0 text-lg font-medium">群组通知</h2>
           <p class="mt-1 text-sm text-g-600"
             >按顺序编辑文字、Markdown 和图片，预览各平台的实际消息组合。</p
           >
@@ -34,6 +34,12 @@
             />
           </ElSelect>
         </ElFormItem>
+        <GroupMentionAll
+          v-model="mentionAll"
+          :groups="groups"
+          :group-ids="groupIds"
+          :disabled="sending || submitted"
+        />
         <ElFormItem label="发送时间">
           <ElRadioGroup v-model="scheduled"
             ><ElRadio :value="false">立即提交</ElRadio
@@ -269,7 +275,9 @@
       <h3 class="mb-3 font-medium">各目标的可行展示方案</h3>
       <div v-for="(target, index) in previews" :key="index" class="preview-target">
         <div class="editor-toolbar">
-          <span>{{ target.groupName }} · {{ target.platform }} · {{ target.botAccountId }}</span>
+          <span>{{
+            [target.groupName, target.platform, target.botAccountId].filter(Boolean).join(' · ')
+          }}</span>
           <ElTag :type="target.feasible ? 'success' : 'warning'">{{
             target.feasible ? `${target.messages.length} 条平台消息` : target.reason
           }}</ElTag>
@@ -277,7 +285,11 @@
         <div v-for="(message, index) in target.messages" :key="index" class="preview-message">
           <p class="text-sm text-g-600"
             >逻辑消息 {{ message.logicalMessage + 1 }} / 分片 {{ message.part + 1 }} ·
-            {{ message.blocks.join(' → ') }}</p
+            {{
+              message.blocks
+                .map((block) => (block === 'MENTION_ALL' ? '@全体成员' : block))
+                .join(' → ')
+            }}</p
           >
           <pre v-if="message.text">{{ message.text }}</pre>
           <div v-if="message.markdown" class="markdown-preview">
@@ -368,7 +380,8 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import GroupMentionAll from './modules/group-mention-all.vue'
+  import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
   import { ElMessage, ElMessageBox, type UploadFile } from 'element-plus'
   import {
     fetchGetBotGroupList,
@@ -445,6 +458,7 @@
     await loadJobs()
   }
   const groupIds = ref<number[]>([])
+  const mentionAll = ref(false)
   const content = ref(newContent())
   const submissionId = ref(crypto.randomUUID())
   const submitted = ref(false)
@@ -511,6 +525,7 @@
   }
   const request = (): Api.BotManage.BotGroupNotificationRequest => ({
     submissionId: submissionId.value,
+    mentionAll: mentionAll.value,
     scheduledAt: scheduled.value && scheduledTime.value ? scheduledTime.value.toISOString() : null,
     groupIds: [...groupIds.value],
     content: {
@@ -528,7 +543,9 @@
   })
   const currentSignature = () =>
     JSON.stringify({
+      submissionId: submissionId.value,
       groupIds: groupIds.value,
+      mentionAll: mentionAll.value,
       content: content.value,
       scheduled: scheduled.value,
       scheduledTime: scheduledTime.value
@@ -590,8 +607,12 @@
     }
     previewing.value = true
     try {
-      previews.value = await fetchPreviewBotGroupNotification(request())
-      previewSignature.value = currentSignature()
+      const signature = currentSignature()
+      const targets = await fetchPreviewBotGroupNotification(request())
+      // 预览请求期间切换提醒或编辑内容，旧响应不能授权提交新草稿。
+      if (signature !== currentSignature()) return
+      previews.value = targets
+      previewSignature.value = signature
     } finally {
       previewing.value = false
     }
@@ -604,6 +625,15 @@
         ElMessage.warning('请先生成当前内容和目标对应的投递预览')
         return
       }
+      const signature = currentSignature()
+      if (
+        mentionAll.value &&
+        !scheduled.value &&
+        !previews.value.some((target) => target.feasible)
+      ) {
+        ElMessage.warning('当前没有可发送全体提醒的群组，请检查 OneBot 绑定和在线状态')
+        return
+      }
       const summary = previews.value
         .map((target) =>
           target.feasible
@@ -613,13 +643,17 @@
         .join('\n')
       const confirmed = await ElMessageBox.confirm(
         `以下是最新可行性预览。发送前仍会重新检查目标状态。\n\n${summary}\n\n确认提交？`,
-        '发送通知',
-        { confirmButtonText: '确认发送', cancelButtonText: '继续编辑', type: 'warning' }
+        mentionAll.value ? '确认通过 OneBot @全体成员' : '发送通知',
+        {
+          confirmButtonText: mentionAll.value ? '确认提醒全体' : '确认发送',
+          cancelButtonText: '继续编辑',
+          type: 'warning'
+        }
       ).then(
         () => true,
         () => false
       )
-      if (!confirmed) return
+      if (!confirmed || signature !== currentSignature()) return
       submittedRequest.value = request()
       submitted.value = true
     }
@@ -668,6 +702,7 @@
     scheduledTime.value = undefined
     content.value = newContent()
     groupIds.value = []
+    mentionAll.value = false
     submissionId.value = crypto.randomUUID()
     submitted.value = false
     submittedRequest.value = undefined
@@ -680,20 +715,32 @@
     progress.value = 0
   }
   watch(
-    [content, groupIds, scheduled, scheduledTime],
+    [content, groupIds, mentionAll, scheduled, scheduledTime],
     () => {
       previews.value = []
       previewSignature.value = ''
     },
     { deep: true }
   )
+  // 从群组管理返回时刷新绑定能力，保留草稿内容，要求重新预览已变更的投递目标。
+  let needsGroupRefresh = false
+  const refreshGroups = async () => {
+    groups.value = await fetchGetBotGroupList()
+  }
   onMounted(async () => {
-    await Promise.all([
-      fetchGetBotGroupList().then((value) => {
-        groups.value = value
-      }),
-      loadJobs()
-    ])
+    await Promise.all([refreshGroups(), loadJobs()])
+  })
+  onDeactivated(() => {
+    needsGroupRefresh = true
+  })
+  onActivated(async () => {
+    if (!needsGroupRefresh) return
+    needsGroupRefresh = false
+    if (!submitted.value) {
+      previews.value = []
+      previewSignature.value = ''
+    }
+    await refreshGroups()
   })
   onBeforeUnmount(() => {
     releaseImages()

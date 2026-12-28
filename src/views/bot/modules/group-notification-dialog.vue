@@ -70,6 +70,12 @@
           </ElCheckboxGroup>
         </div>
       </ElFormItem>
+      <GroupMentionAll
+        v-model="mentionAll"
+        :groups="groups"
+        :group-ids="groupIds"
+        :disabled="sending || submitted"
+      />
     </ElForm>
     <div v-if="sending" class="mb-4">
       <ElProgress :percentage="progress" :stroke-width="8" />
@@ -102,6 +108,7 @@
 </template>
 
 <script setup lang="ts">
+  import GroupMentionAll from './group-mention-all.vue'
   import { computed, h, ref, watch } from 'vue'
   import { ElMessage, ElMessageBox, ElTag } from 'element-plus'
   import { fetchSendBotGroupNotification } from '@/api/bot-management'
@@ -113,6 +120,7 @@
   const submissionId = ref(crypto.randomUUID())
   const text = ref('')
   const groupIds = ref<number[]>([])
+  const mentionAll = ref(false)
   const sending = ref(false)
   const progress = ref(0)
   const progressMessage = ref('正在提交通知')
@@ -162,6 +170,7 @@
     submissionId.value = crypto.randomUUID()
     text.value = ''
     groupIds.value = []
+    mentionAll.value = false
     report.value = undefined
     submitted.value = false
     errorMessage.value = ''
@@ -174,12 +183,24 @@
       ElMessage.warning('每次最多选择 200 个群组')
       return
     }
+    const requestGroups = [...groupIds.value]
+    const remindEveryone = mentionAll.value
+    const message = text.value.trim()
+    const recipients = eligible.value.filter(
+      (group) => requestGroups.includes(group.id) && group.bots.some((bot) => bot.canMentionAll)
+    )
+    if (remindEveryone && !recipients.length) {
+      ElMessage.warning('所选群组暂无支持全体提醒的绑定，请检查 OneBot 实例')
+      return
+    }
     try {
       await ElMessageBox.confirm(
-        `确认向所选的 ${groupIds.value.length} 个群组发送这条文字通知？`,
+        remindEveryone
+          ? `将仅通过 OneBot @全体成员。所选 ${requestGroups.length} 个群中，当前 ${recipients.length} 个群具备对应绑定。确认发送？`
+          : `确认向所选的 ${requestGroups.length} 个群组发送这条文字通知？`,
         '发送通知',
         {
-          confirmButtonText: '确认发送',
+          confirmButtonText: remindEveryone ? '确认提醒全体' : '确认发送',
           cancelButtonText: '继续编辑',
           type: 'warning'
         }
@@ -193,7 +214,8 @@
     errorMessage.value = ''
     try {
       const submission = await fetchSendBotGroupNotification({
-        groupIds: [...groupIds.value],
+        groupIds: requestGroups,
+        mentionAll: remindEveryone,
         scheduledAt: null,
         submissionId: submissionId.value,
         content: {
@@ -201,9 +223,7 @@
           interaction: 'COMMAND_TEXT',
           messages: [
             {
-              blocks: [
-                { type: 'TEXT', text: text.value.trim(), resourceId: null, plainText: null }
-              ],
+              blocks: [{ type: 'TEXT', text: message, resourceId: null, plainText: null }],
               actions: [],
               composition: null
             }

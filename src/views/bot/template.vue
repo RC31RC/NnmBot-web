@@ -2,7 +2,7 @@
   <section v-loading="loading && !library.length" class="art-card template-page">
     <header class="template-page__header">
       <div>
-        <h2 class="m-0 text-lg font-medium">模板管理</h2>
+        <h2 class="m-0 text-lg font-medium">消息模板</h2>
         <p class="m-0 mt-1 text-sm text-g-600">按主题维护群聊命令图片，缺失场景将显示文字。</p>
       </div>
       <div class="template-page__actions">

@@ -196,6 +196,12 @@ async function handleRouteGuard(
     return
   }
 
+  // 旧书签可能命中通用 iframe 路由，避免打开没有有效地址的空白页。
+  if (IframeRouteManager.getInstance().isUnavailable(to.path)) {
+    next({ path: '/', replace: true })
+    return
+  }
+
   // 5. 处理已匹配的路由
   if (to.matched.length > 0) {
     setWorktab(to)

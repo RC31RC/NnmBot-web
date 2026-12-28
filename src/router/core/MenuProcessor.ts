@@ -16,8 +16,11 @@ import { RoutesAlias } from '../routesAlias'
 import { formatMenuTitle, getFirstMenuPath } from '@/utils'
 import { userCenterRoute } from '../modules/system'
 
-/** 管理端暂时关闭入口的 Art Design Pro 示例分组。 */
+/** 本机管理端不再展示的外部服务和暂时关闭的示例分组，菜单与搜索历史共用。 */
 const hiddenMenuPaths = [
+  '/outside/iframe/snowluma',
+  '/outside/iframe/qq-web-login',
+  '/template',
   '/widgets',
   '/examples',
   '/article',
@@ -28,8 +31,6 @@ const hiddenMenuPaths = [
 ]
 
 const isHiddenMenuPath = (path: string): boolean =>
-  (path.startsWith('/template/') &&
-    !['/template/console', '/template/analysis', '/template/ecommerce'].includes(path)) ||
   hiddenMenuPaths.some((groupPath) => path === groupPath || path.startsWith(`${groupPath}/`))
 
 export class MenuProcessor {
@@ -177,7 +178,7 @@ export class MenuProcessor {
         ? this.normalizeMenuPaths(item.children, fullPath)
         : item.children
 
-      if (!children?.length && (fullPath === '/dashboard' || fullPath === '/template')) return []
+      if (!children?.length && item.component === RoutesAlias.Layout) return []
       const redirect = item.redirect || this.resolveDefaultRedirect(children)
 
       return [{ ...item, path: fullPath, redirect, children }]
@@ -213,6 +214,7 @@ export class MenuProcessor {
     return Boolean(
       route.path &&
         route.path !== '/' &&
+        !route.meta?.isHide &&
         !route.meta?.link &&
         route.meta?.isIframe !== true &&
         route.component &&

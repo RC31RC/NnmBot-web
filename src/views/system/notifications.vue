@@ -1,6 +1,6 @@
 <template>
   <div class="p-5">
-    <ElCard header="发布管理通知" class="max-w-3xl">
+    <ElCard header="后台通知" class="max-w-3xl">
       <ElAlert
         title="仅超级管理员可发布，消息会发送给当前已启用的后台管理员。每条通知独立设置有效期。"
         type="info"
