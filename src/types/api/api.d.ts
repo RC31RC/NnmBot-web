@@ -1408,7 +1408,8 @@ declare namespace Api {
 
     interface WorldPriceVO {
       currencyKey: string
-      amount: number
+      /** 材料数量仅有区间或尚待确认时，保留 displayText，不填单一金额。 */
+      amount?: number
       iconUrl?: string
       displayText: string
     }
@@ -1466,6 +1467,7 @@ declare namespace Api {
       label: string
       filterable: boolean
       conditionRequired: boolean
+      bounty: boolean
       defaultBonus?: string | null
     }
 

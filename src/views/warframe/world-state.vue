@@ -36,6 +36,9 @@
         <ElTabPane label="言录使" name="acrithis" lazy>
           <WorldAcrithis :active="activeDataset === 'acrithis'" />
         </ElTabPane>
+        <ElTabPane label="娜塔喀萨" name="natahgasa" lazy>
+          <WorldNatahgasa :active="activeDataset === 'natahgasa'" />
+        </ElTabPane>
         <ElTabPane label="玄骸武器" name="weapon-vendors" lazy>
           <WorldWeaponVendors :active="activeDataset === 'weapon-vendors'" />
         </ElTabPane>
@@ -48,6 +51,7 @@
   import { ref } from 'vue'
   import WorldStatePanel from './modules/world-state-panel.vue'
   import WorldAcrithis from './modules/world-acrithis.vue'
+  import WorldNatahgasa from './modules/world-natahgasa.vue'
   import WorldWeaponVendors from './modules/world-weapon-vendors.vue'
   import WorldRuntimeSnapshotPanel from './modules/world-runtime-snapshot-panel.vue'
   defineOptions({ name: 'WarframeWorldState' })

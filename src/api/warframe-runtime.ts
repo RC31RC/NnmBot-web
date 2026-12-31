@@ -125,7 +125,18 @@ export const queryWeaponVendors = () =>
 export const observeVendorWeapon = (data: VendorObservation) =>
   request.post<WeaponVendorRotation>({ url: `${base}/weapon-vendors/observation`, data })
 
+/** 价格按周、商品和材料定位，清空仅恢复该材料的来源报价。 */
+export interface WeeklyVendorPrice {
+  expiry: string
+  offerKey: string
+  currencyKey: string
+  amount: number | null
+}
+
 export interface AcrithisOffer {
+  editablePrice: boolean
+  manualPriceKeys: string[]
+  prices: Api.Warframe.WorldPriceVO[]
   key: string
   name: string
   count: number
@@ -133,8 +144,9 @@ export interface AcrithisOffer {
 }
 
 export interface AcrithisRotation {
+  source: string
   expiry: string
-  manual: boolean
+  manualKeys: string[]
   limit: number
   selected: AcrithisOffer[]
   options: AcrithisOffer[]
@@ -144,3 +156,25 @@ const acrithisUrl = `${base}/weapon-vendors/acrithis`
 export const queryAcrithis = () => request.post<AcrithisRotation>({ url: acrithisUrl, data: {} })
 export const confirmAcrithis = (expiry: string, keys: string[]) =>
   request.post<AcrithisRotation>({ url: `${acrithisUrl}/selection`, data: { expiry, keys } })
+
+export interface NatahgasaRotation {
+  expiryInstant: string
+  status: string
+  offers: {
+    key: string
+    name: string
+    imageUrl?: string
+    count: number | null
+    multiplier: number | null
+    costs: { key: string; name: string; imageUrl?: string; count: number; manualPrice: boolean }[]
+  }[]
+}
+
+export const queryNatahgasa = () =>
+  request.post<NatahgasaRotation>({ url: `${base}/weapon-vendors/natahgasa`, data: {} })
+
+export const changeAcrithisPrice = (data: WeeklyVendorPrice) =>
+  request.post<AcrithisRotation>({ url: `${acrithisUrl}/price`, data })
+
+export const changeNatahgasaPrice = (data: WeeklyVendorPrice) =>
+  request.post<NatahgasaRotation>({ url: `${base}/weapon-vendors/natahgasa/price`, data })

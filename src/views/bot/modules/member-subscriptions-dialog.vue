@@ -38,6 +38,18 @@
           添加订阅
         </ElButton>
       </div>
+      <p
+        v-if="selectedTopic?.filterable"
+        class="mt-2 text-sm text-[var(--el-text-color-secondary)]"
+      >
+        <span v-if="hasAlternative" class="text-[var(--el-color-danger)]">
+          每条订阅只能指定一个目标，请分别添加。
+        </span>
+        <template v-else>
+          一条订阅须同时满足全部条件，不同目标请分别添加。
+          <span v-if="conditionPreview">条件预览 · {{ conditionPreview }}</span>
+        </template>
+      </p>
     </ElForm>
     <ElTable v-loading="loading" :data="subscriptions" row-key="id">
       <ElTableColumn label="主题" width="130">
@@ -112,20 +124,27 @@
   const topicType = ref('')
   const condition = ref('')
   const selectedTopic = computed(() => topics.value.find((topic) => topic.type === topicType.value))
+  const hasAlternative = computed(() => /[|｜、或]|\bor\b/i.test(condition.value))
   const canCreate = computed(
     () =>
-      !!selectedTopic.value && (!selectedTopic.value.conditionRequired || !!condition.value.trim())
+      !!selectedTopic.value &&
+      !hasAlternative.value &&
+      (!selectedTopic.value.conditionRequired || !!condition.value.trim())
   )
   const conditionPlaceholder = computed(() => {
     const topic = selectedTopic.value
     if (topic?.defaultBonus) return `最低加成，默认 ${topic.defaultBonus}%，可在数值后填写武器名`
+    if (topic?.bounty)
+      return topic.type === 'holdfasts'
+        ? '例如 歼灭 休眠的天使，留空使用默认条件'
+        : '输入本地区的任务或目标关键词，留空使用默认条件'
     switch (topic?.type) {
       case 'invasions':
-        return '奖励，留空提醒特殊奖励'
+        return '奖励关键词用空格连接，在同一次入侵中匹配。留空提醒特殊奖励'
       case 'arbitration':
-        return '例如 B级、B级及以上，或谷神防御 谷神拦截'
+        return '可组合评级、任务、地点，例如 B级及以上 拦截 木星'
       case 'fissures':
-        return '例如钢铁虚空捕获或节点名，多个条件用空格分隔'
+        return '如 钢铁 后纪 捕获 虚空。古纪、安魂、全能各自独立'
       default:
         return topic?.conditionRequired ? '输入具体任务名称' : '输入任务或节点，留空使用默认条件'
     }
@@ -160,16 +179,31 @@
     }
   )
 
+  // 只解释各输入项的关系，任务与地点能否组合由服务端核验。
+  const conditionPreview = computed(() => {
+    const value = condition.value.trim()
+    if (!value || value === '*' || selectedTopic.value?.defaultBonus) return ''
+    const terms = value.split(/\s*[&＆+＋]\s*|\s+/)
+    if (terms.some((term) => !term)) return '缺少条件'
+    return [...new Set(terms)].join(' · ')
+  })
+
   const displayCondition = (row: Api.Warframe.MemberSubscriptionVO) => {
-    if (row.watchType === 'arbitration' && row.watchKey === 'efficiencyGrade')
-      return `${row.watchValue}级`
-    if (row.watchType === 'arbitration' && row.watchKey === 'minimumEfficiencyGrade')
-      return `${row.watchValue}级及以上`
+    if (
+      row.watchType === 'arbitration' &&
+      ['efficiencyGrade', 'minimumEfficiencyGrade'].includes(row.watchKey)
+    ) {
+      const [grade, mission] = row.watchValue.split('&')
+      const suffix = row.watchKey === 'minimumEfficiencyGrade' ? '级及以上' : '级'
+      return [grade + suffix, mission].filter(Boolean).join(' · ')
+    }
     if (row.watchKey === 'bonusPercent') {
       const [percent, weapon] = row.watchValue.split('|')
       return weapon ? `≥ ${percent}% · ${weapon}` : `≥ ${percent}%`
     }
-    return row.watchValue === '*' ? '默认条件' : row.watchValue.split('|').join(' / ')
+    if (row.watchValue === '*') return '默认条件'
+    if (/[|｜]/.test(row.watchValue)) return '多选条件已失效，请删除后分别添加'
+    return row.watchValue.split('&').join(' · ')
   }
 
   const create = async () => {
