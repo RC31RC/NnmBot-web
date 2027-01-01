@@ -1,11 +1,6 @@
 <template>
-  <div class="art-full-height community-data-page" :class="{ 'has-community-tabs': !onlyDataset }">
-    <ElTabs v-if="!onlyDataset" v-model="communityView" class="community-view-tabs">
-      <ElTabPane label="资料目录" name="records" />
-      <ElTabPane label="回廊轮换" name="circuit" />
-    </ElTabs>
-    <WarframeCircuitTimeline v-if="communityView === 'circuit'" />
-    <div v-else class="art-table-card art-card p-5 community-data-panel" style="margin-top: 0">
+  <div class="art-full-height community-data-page">
+    <div class="art-table-card art-card p-5 community-data-panel" style="margin-top: 0">
       <ArtTableHeader
         v-model:columns="columnChecks"
         :loading="loading"
@@ -64,7 +59,13 @@
       <div class="community-category-summary mt-2">
         <div class="min-w-0">
           <strong>{{ activeDataset?.label ?? pageTitle }}</strong>
-          <span>{{ activeDataset?.description ?? '' }}</span>
+          <span>{{
+            dataset === 'reference_mapping'
+              ? '仅处理上游字段和场景规则。玩家昵称请在「物品别名」中维护。'
+              : dataset === 'alias'
+                ? '玩家昵称统一在这里绑定物品。普通战甲可按系列查找 Prime 套装。'
+                : activeDataset?.description
+          }}</span>
         </div>
         <ElTag effect="plain">{{ total }} 条</ElTag>
       </div>
@@ -197,7 +198,7 @@
         </ElTableColumn>
       </ElTable>
     </ElDialog>
-    <ElDialog v-model="editorVisible" title="资料编辑" width="min(680px, 94vw)">
+    <ElDialog destroy-on-close v-model="editorVisible" title="资料编辑" width="min(680px, 94vw)">
       <ElForm label-width="120px">
         <ElFormItem v-for="field in fields" :key="field.key" :label="field.label">
           <ElSelect
@@ -287,14 +288,53 @@
               :label="source"
             />
           </ElSelect>
-          <ElInput
-            v-else-if="field.key === 'sourceKey' || field.key === 'targetKey'"
-            :model-value="String(form[field.key] ?? '')"
-            :disabled="!selectedRule || (field.key === 'sourceKey' && Boolean(recordKey))"
-            :placeholder="
-              field.key === 'sourceKey' ? selectedRule?.sourceHint : selectedRule?.targetHint
+          <CommunityTargetSelect
+            v-else-if="
+              (field.key === 'targetName' || field.key === 'targetKey') && targetDomains.length > 0
             "
-            @update:model-value="form[field.key] = $event"
+            :domains="targetDomains"
+            :key="recordKey + String(form.mappingScope)"
+            :scope="field.key === 'targetName' ? 'alias' : String(form.mappingScope)"
+            :value="String(form[field.key] ?? '')"
+            @select="form[field.key] = $event"
+          />
+          <ElSelect
+            v-else-if="field.key === 'targetKey' && form.mappingScope === 'riven-stat-type'"
+            v-model="form.targetKey"
+            filterable
+          >
+            <ElOption
+              v-for="type in ['rifle', 'shotgun', 'pistol', 'melee', 'archgun', 'kitgun', 'zaw']"
+              :key="type"
+              :value="type"
+            />
+          </ElSelect>
+          <ElSelect
+            v-else-if="field.key === 'targetKey'"
+            v-model="form.targetKey"
+            filterable
+            remote
+            allow-create
+            default-first-option
+            clearable
+            :disabled="!selectedRule"
+            :placeholder="selectedRule?.targetHint"
+            :remote-method="loadScopeTargets"
+            @visible-change="(visible) => visible && loadScopeTargets('')"
+          >
+            <ElOption
+              v-for="target in scopeTargets"
+              :key="target"
+              :label="target"
+              :value="target"
+            />
+          </ElSelect>
+          <ElInput
+            v-else-if="field.key === 'sourceKey'"
+            :model-value="String(form.sourceKey ?? '')"
+            @update:model-value="form.sourceKey = $event"
+            :disabled="!selectedRule || Boolean(recordKey)"
+            :placeholder="selectedRule?.sourceHint"
           />
           <ElSwitch
             v-else-if="field.key === 'guaranteed'"
@@ -451,7 +491,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, defineAsyncComponent, h, onMounted, reactive, ref, watch } from 'vue'
+  import { computed, onMounted, reactive, ref, watch } from 'vue'
   import { useRoute } from 'vue-router'
   import { mittBus } from '@/utils/sys'
   import { storeToRefs } from 'pinia'
@@ -459,6 +499,7 @@
   import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import ArtTable from '@/components/core/tables/art-table/index.vue'
   import ArtTableViewSwitcher from '@/components/core/tables/art-table-view-switcher/index.vue'
+  import CommunityTargetSelect from './modules/community-target-select.vue'
   import WarframeRecordCard from './modules/warframe-record-card.vue'
   import { useTableViewMode } from '@/hooks/core/useTableViewMode'
   import { useTableStore } from '@/store/modules/table'
@@ -487,18 +528,8 @@
   } from '@/api/warframe-community'
 
   defineOptions({ name: 'WarframeCommunityDatasets' })
-  const WarframeCircuitTimeline = defineAsyncComponent({
-    loader: () => import('./modules/warframe-circuit-timeline.vue'),
-    errorComponent: () =>
-      h(
-        'p',
-        { role: 'alert', class: 'rounded-md bg-red-50 p-3 text-red-700' },
-        '回廊轮换组件加载失败，请刷新页面后重试'
-      )
-  })
   const props = defineProps<{ onlyDataset?: CommunityDataset }>()
   const route = useRoute()
-  const communityView = ref<'records' | 'circuit'>('records')
   const dataset = ref<CommunityDataset>(props.onlyDataset ?? 'alias')
   const datasets = ref<CommunityDatasetVO[]>([])
   const rows = ref<CommunityRecordVO[]>([])
@@ -539,7 +570,31 @@
     }))
   )
   const selectedRule = computed(() => rules.value.find((rule) => rule.code === form.mappingScope))
+  // 说明、增量与外部协议码可以复用同类已采纳值，也可新增，由预览校验约束。
+  const scopeTargets = ref<string[]>([])
+  let scopeRequest = 0
+  const loadScopeTargets = async (keyword: string) => {
+    const mappingScope = selectedRule.value?.code
+    if (!mappingScope) return
+    const request = ++scopeRequest
+    const page = await queryCommunity('reference_mapping', {
+      mappingScope,
+      keyword,
+      current: 1,
+      size: 100
+    })
+    if (request === scopeRequest && selectedRule.value?.code === mappingScope) {
+      scopeTargets.value = [...new Set(page.records.map((row) => String(row.value.targetKey)))]
+    }
+  }
+  const targetDomains = computed(
+    () =>
+      (dataset.value === 'alias'
+        ? activeDataset.value?.targetDomains
+        : selectedRule.value?.targetDomains) ?? []
+  )
   const changeScope = (code: string) => {
+    scopeTargets.value = []
     form.mappingScope = code
     const sources = selectedRule.value?.sources ?? []
     form.sourceKey = sources.length === 1 ? sources[0] : ''
@@ -549,7 +604,7 @@
   const definitions: Record<CommunityDataset, { key: string; label: string }[]> = {
     alias: [
       { key: 'aliasName', label: '别名' },
-      { key: 'targetName', label: '物品名称或完整键' }
+      { key: 'targetName', label: '目标物品' }
     ],
     term: [
       { key: 'termGroup', label: '分组' },
@@ -569,7 +624,7 @@
     reference_mapping: [
       { key: 'mappingScope', label: '作用域' },
       { key: 'sourceKey', label: '原始字段或用途键' },
-      { key: 'targetKey', label: '目标业务键或显示值' }
+      { key: 'targetKey', label: '映射目标' }
     ],
     descendia_reward: [
       { key: 'floorNumber', label: '楼层' },
@@ -703,6 +758,7 @@
   }
   const openEditor = async (row?: CommunityRecordVO) => {
     if (!editable.value) return
+    scopeTargets.value = []
     Object.keys(form).forEach((key) => delete form[key])
     fields.value.forEach((field) => {
       const value = row?.value[field.key]
@@ -786,6 +842,10 @@
     void loadPending().catch(() => ElMessage.error('读取待审核预览失败'))
   }
   const previewManual = async () => {
+    if (dataset.value === 'alias' && !form.targetName) {
+      ElMessage.warning('请选择目标物品')
+      return
+    }
     if (dataset.value === 'riven_alias') {
       if (attributesLoading.value || !validAttributeSelection.value) {
         ElMessage.warning('请选择一至三个不同的官方裂罅属性')
@@ -958,20 +1018,6 @@
     gap: 10px;
     align-items: center;
     justify-content: space-between;
-  }
-
-  .community-data-page.has-community-tabs {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .community-view-tabs {
-    flex: none;
-  }
-
-  .has-community-tabs > :is(.community-data-panel, .circuit-rotation) {
-    flex: 1;
-    min-height: 0;
   }
 
   .community-data-panel {

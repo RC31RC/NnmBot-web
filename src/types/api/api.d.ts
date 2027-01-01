@@ -848,12 +848,6 @@ declare namespace Api {
       | 'MISSION_TYPE'
       | 'SYNDICATE'
       | 'UPGRADE_TYPE'
-      | 'USAGE_2020'
-      | 'USAGE_2021'
-      | 'USAGE_2022'
-      | 'USAGE_2023'
-      | 'USAGE_2024'
-      | 'USAGE_2025'
 
     interface Item {
       id: number

@@ -37,8 +37,8 @@ const models = JSON.parse(
   )
 )
 
-test('all 71 datasets and grouped fields use their own current model contract', () => {
-  assert.equal(Object.keys(officialDisplayDefinitions).length, 71)
+test('all 65 datasets and grouped fields use their own current model contract', () => {
+  assert.equal(Object.keys(officialDisplayDefinitions).length, 65)
   for (const domain of Object.keys(officialDisplayDefinitions) as Domain[]) {
     const root = models.models.find(
       (model: { domain: string; path: string }) => model.domain === domain && model.path === ''
@@ -111,7 +111,6 @@ test('localized names follow each dataset identity and keep descriptions readabl
     officialRecordName(item('LANGUAGE_STRING', { key: '/Lotus/Language/Test', zhText: '测试' })),
     '/Lotus/Language/Test'
   )
-  assert.equal(officialRecordName(item('USAGE_2025', { item: 'Braton' })), 'Braton')
   assert.equal(officialRecordName(item('INBOX', { message__titleZh: '邮件主题' })), '邮件主题')
   assert.equal(
     officialRecordName(item('FUSION_BUNDLES', { displayNameZh: '内融核心包', name: '/Internal' })),

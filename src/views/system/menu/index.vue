@@ -103,7 +103,7 @@
   const dialogType = ref<'menu' | 'button'>('menu')
   const editData = ref<Record<string, unknown> | AppRouteRecord>()
   const initialSearchState = { name: '', route: '' }
-  const formFilters = reactive({ ...initialSearchState })
+  const formFilters = ref({ ...initialSearchState })
   const appliedFilters = reactive({ ...initialSearchState })
   const formItems = [
     {
@@ -331,12 +331,12 @@
   const filteredTableData = computed(() => convertAuthListToChildren(searchMenu(tableData.value)))
 
   const handleReset = () => {
-    Object.assign(formFilters, initialSearchState)
+    Object.assign(formFilters.value, initialSearchState)
     Object.assign(appliedFilters, initialSearchState)
   }
 
   const handleSearch = () => {
-    Object.assign(appliedFilters, formFilters)
+    Object.assign(appliedFilters, formFilters.value)
   }
 
   const handleAddMenu = () => {

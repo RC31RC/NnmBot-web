@@ -8,6 +8,10 @@ export type CommunityDataset =
   | 'reference_mapping'
   | 'descendia_reward'
 export type CommunityValue = Record<string, string | number | boolean | null>
+export interface TargetDomainVO {
+  code: Api.Warframe.OfficialDataDomain
+  label: string
+}
 /** 由 Java 解析入口下发，新增作用域时不再同步维护前端字典。 */
 export interface MappingScopeVO {
   code: string
@@ -17,10 +21,12 @@ export interface MappingScopeVO {
   targetHint: string
   multiple: boolean
   sources: string[]
+  targetDomains: TargetDomainVO[]
 }
 
 export interface CommunityDatasetVO {
   mappingScopes: MappingScopeVO[]
+  targetDomains: TargetDomainVO[]
   code: CommunityDataset
   label: string
   description: string
@@ -86,6 +92,12 @@ export interface CommunityPreviewPageVO {
   operations: CommunityPageVO<CommunityOperationVO>
 }
 const base = `${ADMIN_API_PREFIX}/warframe/community`
+export type OfficialTargetVO = Pick<
+  Api.Warframe.OfficialRecordVO,
+  'bkey' | 'localizedName' | 'officialName'
+> & { marketSlugs: string[] }
+export const queryCommunityTargets = (data: Api.Warframe.OfficialRecordQuery) =>
+  request.post<CommunityPageVO<OfficialTargetVO>>({ url: `${base}/targets/query`, data })
 export const getCommunityDatasets = () =>
   request.post<CommunityDatasetVO[]>({ url: `${base}/datasets`, data: {} })
 export const getPendingCommunityPreviews = () =>

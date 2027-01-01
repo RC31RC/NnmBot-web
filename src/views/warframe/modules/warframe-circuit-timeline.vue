@@ -1,5 +1,5 @@
 <template>
-  <section v-loading="loading" class="art-card circuit-rotation">
+  <section v-loading="loading" class="circuit-rotation">
     <header class="circuit-heading">
       <div>
         <h2>每周轮换</h2>
@@ -263,11 +263,6 @@
 </script>
 
 <style scoped lang="scss">
-  .circuit-rotation {
-    padding: 18px 20px;
-    overflow-y: auto;
-  }
-
   .circuit-heading,
   .circuit-week-heading {
     display: flex;

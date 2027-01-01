@@ -1175,13 +1175,7 @@
     ['MISSION_TYPE', '任务类型'],
     ['SYNDICATE', '集团'],
     ['UPGRADE_TYPE', '全局增益'],
-    ['RIVEN_WEAPON', '裂罅武器完整映射'],
-    ['USAGE_2020', '2020 使用统计'],
-    ['USAGE_2021', '2021 使用统计'],
-    ['USAGE_2022', '2022 使用统计'],
-    ['USAGE_2023', '2023 使用统计'],
-    ['USAGE_2024', '2024 使用统计'],
-    ['USAGE_2025', '2025 使用统计']
+    ['RIVEN_WEAPON', '裂罅武器完整映射']
   ]
   const domainOptions: DomainOption[] = [
     ...primaryDomainOptions,
@@ -1993,13 +1987,7 @@
     FISSURE_MODIFIER: 'worldstate/fissure-modifiers.json.gz',
     MISSION_TYPE: 'worldstate/mission-types.json.gz',
     SYNDICATE: 'worldstate/syndicates.json.gz',
-    UPGRADE_TYPE: 'worldstate/upgrade-types.json.gz',
-    USAGE_2020: 'statistics/usage-2020.json.gz',
-    USAGE_2021: 'statistics/usage-2021.json.gz',
-    USAGE_2022: 'statistics/usage-2022.json.gz',
-    USAGE_2023: 'statistics/usage-2023.json.gz',
-    USAGE_2024: 'statistics/usage-2024.json.gz',
-    USAGE_2025: 'statistics/usage-2025.json.gz'
+    UPGRADE_TYPE: 'worldstate/upgrade-types.json.gz'
   }
   const showRaw = async (item: Item) => {
     selectedItem.value = await fetchWarframeOfficialDetail(item.id)

@@ -106,6 +106,7 @@ export const worldDataLabels: Record<string, string> = {
   stale: '是否过期',
   providerTimestamp: '上游时间',
   state: '状态',
+  nextState: '下一状态',
   isDay: '白昼',
   isWarm: '温暖',
   timeLeft: '剩余时间',

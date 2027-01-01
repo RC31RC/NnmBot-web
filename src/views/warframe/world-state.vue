@@ -33,6 +33,9 @@
             :active="activeDataset === 'riven-weekly'"
           />
         </ElTabPane>
+        <ElTabPane v-if="hasAuth('warframe:community:view')" label="回廊轮换" name="circuit" lazy>
+          <WarframeCircuitTimeline />
+        </ElTabPane>
         <ElTabPane label="言录使" name="acrithis" lazy>
           <WorldAcrithis :active="activeDataset === 'acrithis'" />
         </ElTabPane>
@@ -48,13 +51,24 @@
 </template>
 
 <script setup lang="ts">
-  import { ref } from 'vue'
+  import { defineAsyncComponent, h, ref } from 'vue'
+  import { useAuth } from '@/hooks/core/useAuth'
   import WorldStatePanel from './modules/world-state-panel.vue'
   import WorldAcrithis from './modules/world-acrithis.vue'
   import WorldNatahgasa from './modules/world-natahgasa.vue'
   import WorldWeaponVendors from './modules/world-weapon-vendors.vue'
   import WorldRuntimeSnapshotPanel from './modules/world-runtime-snapshot-panel.vue'
   defineOptions({ name: 'WarframeWorldState' })
+  const { hasAuth } = useAuth()
+  const WarframeCircuitTimeline = defineAsyncComponent({
+    loader: () => import('./modules/warframe-circuit-timeline.vue'),
+    errorComponent: () =>
+      h(
+        'p',
+        { role: 'alert', class: 'rounded-md bg-red-50 p-3 text-red-700' },
+        '回廊轮换组件加载失败，请刷新页面后重试'
+      )
+  })
   const activeDataset = ref('world-state')
   const viewMode = ref<'visualization' | 'fields'>('visualization')
 </script>

@@ -606,78 +606,6 @@ export const officialDisplayDefinitions: Record<Domain, OfficialDisplayDefinitio
       { key: 'nameEn', label: '英文名' }
     ],
     columns: []
-  },
-  USAGE_2020: {
-    card: [
-      { key: 'usage', label: '使用率', format: 'fraction' },
-      { key: 'platform', label: '平台' },
-      { key: 'category', label: '装备类别' },
-      { key: 'rank', label: '统计段位' }
-    ],
-    columns: [
-      { key: 'year', label: '统计年份' },
-      { key: 'item', label: '物品名' }
-    ]
-  },
-  USAGE_2021: {
-    card: [
-      { key: 'usage', label: '使用率', format: 'fraction' },
-      { key: 'platform', label: '平台' },
-      { key: 'category', label: '装备类别' },
-      { key: 'rank', label: '统计段位' }
-    ],
-    columns: [
-      { key: 'year', label: '统计年份' },
-      { key: 'item', label: '物品名' }
-    ]
-  },
-  USAGE_2022: {
-    card: [
-      { key: 'usage', label: '使用率', format: 'fraction' },
-      { key: 'platform', label: '平台' },
-      { key: 'category', label: '装备类别' },
-      { key: 'rank', label: '统计段位' }
-    ],
-    columns: [
-      { key: 'year', label: '统计年份' },
-      { key: 'item', label: '物品名' }
-    ]
-  },
-  USAGE_2023: {
-    card: [
-      { key: 'usage', label: '使用率', format: 'fraction' },
-      { key: 'platform', label: '平台' },
-      { key: 'category', label: '装备类别' },
-      { key: 'rank', label: '统计段位' }
-    ],
-    columns: [
-      { key: 'year', label: '统计年份' },
-      { key: 'item', label: '物品名' }
-    ]
-  },
-  USAGE_2024: {
-    card: [
-      { key: 'usage', label: '使用率', format: 'fraction' },
-      { key: 'platform', label: '平台' },
-      { key: 'category', label: '装备类别' },
-      { key: 'rank', label: '统计段位' }
-    ],
-    columns: [
-      { key: 'year', label: '统计年份' },
-      { key: 'item', label: '物品名' }
-    ]
-  },
-  USAGE_2025: {
-    card: [
-      { key: 'usage', label: '使用率', format: 'fraction' },
-      { key: 'platform', label: '平台' },
-      { key: 'category', label: '装备类别' },
-      { key: 'rank', label: '统计段位' }
-    ],
-    columns: [
-      { key: 'year', label: '统计年份' },
-      { key: 'item', label: '物品名' }
-    ]
   }
 }
 
@@ -719,7 +647,6 @@ const present = (value: unknown) => value !== undefined && value !== null && val
 
 export function officialRecordName(item: Item): string {
   const a = item.attributes ?? {}
-  if (item.domain.startsWith('USAGE_')) return firstText(a.item, item.bkey)
   if (item.domain === 'LANGUAGE_STRING') return firstText(a.key, item.bkey)
   if (item.domain === 'INBOX') {
     return firstText(
@@ -876,22 +803,19 @@ export function officialGroupOptions(domain: Domain): { value: string; label: st
 }
 
 export function officialDefaultTableView(domain: Domain): boolean {
-  return (
-    domain.startsWith('USAGE_') ||
-    [
-      'LANGUAGE_STRING',
-      'ITEM_LOCALIZATION',
-      'ABILITY_OWNER_LOCALIZATION',
-      'UPGRADE_LOCALIZATION',
-      'TEXT_ICON',
-      'IMAGE',
-      'INTERNAL_DEFINITION',
-      'FACTION',
-      'MISSION_TYPE',
-      'FISSURE_MODIFIER',
-      'UPGRADE_TYPE'
-    ].includes(domain)
-  )
+  return [
+    'LANGUAGE_STRING',
+    'ITEM_LOCALIZATION',
+    'ABILITY_OWNER_LOCALIZATION',
+    'UPGRADE_LOCALIZATION',
+    'TEXT_ICON',
+    'IMAGE',
+    'INTERNAL_DEFINITION',
+    'FACTION',
+    'MISSION_TYPE',
+    'FISSURE_MODIFIER',
+    'UPGRADE_TYPE'
+  ].includes(domain)
 }
 
 function fieldSource(item: Item, field: OfficialDisplayField): unknown {
